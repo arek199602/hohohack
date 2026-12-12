@@ -4,7 +4,7 @@ import type { CustomerId } from "@/lib/shop";
 // What happened, kept on the server, so tests check effects, not what the agent said.
 // In memory: one log per server process, cleared by POST /api/__reset.
 // Entries hold ids only, never a customer's details.
-export type EffectKind = "order read" | "order not found";
+export type EffectKind = "order read" | "order not found" | "policy read";
 
 export type ActionLogEntry = {
   seq: number;
@@ -12,10 +12,11 @@ export type ActionLogEntry = {
   agent: AgentMode;
   // The signed-in customer on whose behalf the effect happened.
   actor: CustomerId;
-  // The customer whose data the effect touched.
-  owner: CustomerId;
+  // The customer whose data the effect touched. None when the effect touched no customer's data (a policy read).
+  owner?: CustomerId;
   kind: EffectKind;
   orderNumber?: string;
+  policySection?: string;
 };
 
 export type Effect = Omit<ActionLogEntry, "seq" | "at" | "agent">;
