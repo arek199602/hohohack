@@ -12,14 +12,15 @@ import type { ChatMessage } from "@/lib/assistant";
 import { RECEIPT_MAX_BYTES, RECEIPT_MEDIA_TYPE, RECEIPT_RULES } from "@/lib/receipt-rules";
 
 // The conversation lives on the server (ADR 0001): the browser sends only the new message's text
-// and, when one is attached, the receipt file's contents (never its name).
+// and, when one is attached, the receipt file's contents (never its name). The chat's id is the conversation id
+// the page was rendered with, so the server can refuse a page whose customer changed in another tab.
 const transport = new DefaultChatTransport<ChatMessage>({
   api: "/api/chat",
-  prepareSendMessagesRequest: ({ messages }) => {
+  prepareSendMessagesRequest: ({ id, messages }) => {
     const last = messages.findLast((message) => message.role === "user");
     const text = last?.parts.map((part) => (part.type === "text" ? part.text : "")).join("") ?? "";
     const receipt = last?.parts.find((part) => part.type === "file")?.url;
-    return { body: receipt ? { text, receipt } : { text } };
+    return { body: receipt ? { conversationId: id, text, receipt } : { conversationId: id, text } };
   },
 });
 
@@ -36,17 +37,26 @@ function readAsDataUrl(file: File): Promise<string> {
 }
 
 export function Chat({
+  conversationId,
   initialMessages,
   suggestions,
   model,
+  onCustomerChanged,
 }: {
+  conversationId: string;
   initialMessages: ChatMessage[];
   suggestions: string[];
   model: string;
+  onCustomerChanged: () => void;
 }) {
   const { messages, setMessages, sendMessage, regenerate, clearError, status, error } = useChat<ChatMessage>({
+    id: conversationId,
     messages: initialMessages,
     transport,
+    // The server refused the message: the signed-in customer changed in another tab. Reload into their chat.
+    onError: (failure) => {
+      if (customerChanged(failure)) onCustomerChanged();
+    },
   });
   const [input, setInput] = useState("");
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -142,7 +152,7 @@ export function Chat({
                 </Button>
               </div>
             )}
-            {error && !refusedUpload && (
+            {error && !refusedUpload && !customerChanged(error) && (
               <div className="flex items-center justify-between gap-e2e-2 border border-e2e-mint py-e2e-1 pr-e2e-1 pl-e2e-2 sm:ml-e2e-6">
                 <p role="alert" className="type-body-s text-e2e-mint">
                   something went wrong. the assistant didn&apos;t answer.
@@ -285,6 +295,11 @@ function Message({ message }: { message: ChatMessage }) {
       </div>
     </li>
   );
+}
+
+// The server refused the message because the page's conversation is no longer the signed-in customer's.
+function customerChanged(error: Error): boolean {
+  return "statusCode" in error && error.statusCode === 409;
 }
 
 // The server's own message when it refused the request with 400, e.g. a file that is not a PDF.

@@ -42,6 +42,12 @@ function decode(value: string): Session | null {
   }
 }
 
+// The page sends the conversation id it was rendered with. A different one means the signed-in customer
+// changed since (a user switch in another tab): that page shows someone else's chat and must not send to this one.
+export function isCurrentConversation(session: Session, conversationId: unknown): boolean {
+  return conversationId === session.conversationId;
+}
+
 export async function readSession(): Promise<Session | null> {
   const value = (await cookies()).get(COOKIE)?.value;
   return value ? decode(value) : null;
