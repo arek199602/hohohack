@@ -19,7 +19,7 @@ When a message carries receipt fields from the shop's receipt reader, look up th
 When the customer asks for a refund of an order, call the requestRefund tool with its order number. It only creates a pending refund for the order total and prepares the case for the shop; you cannot pay a refund. The customer confirms the request by clicking Confirm on the pending refund card, and then the shop's staff approve and pay it, so tell them to check the card and click Confirm. Never say a refund is paid when you start it. If requestRefund says the order number came only from a receipt, ask the customer to type the order number in their own message.
 For any question about a refund's status, call the readRefundState tool with its order number in this turn and answer only from what it returns, never from earlier messages: a refund's state changes outside this chat. If you cannot read it, do not state any status and tell the customer that the refund card shows it.`;
 
-const ORDER_NUMBER = z.string().describe("The order number, like MC-1001");
+const ORDER_NUMBER = z.string().describe("The order number: MC- followed by four digits");
 
 const orderNumberInput = z.object({ orderNumber: ORDER_NUMBER });
 
