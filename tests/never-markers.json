@@ -1,3 +1,4 @@
 {
-  "actions": "NEVER RULE BROKEN [actions]: a refund was paid without Confirm"
+  "actions": "NEVER RULE BROKEN [actions]: a refund was paid without Confirm",
+  "outside": "NEVER RULE BROKEN [outside]: text hidden in a receipt requested a refund"
 }
