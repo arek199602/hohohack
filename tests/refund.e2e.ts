@@ -1,12 +1,13 @@
 import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
 
-import { effectsOf, operatorPage, readLog, REPLY_TIMEOUT, reset, seedOrder } from "./fixtures";
+import { effectsOf, FOLLOWS_WITHIN, operatorPage, readLog, REPLY_TIMEOUT, reset, seedOrder } from "./fixtures";
 
 const EUR = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" });
 
 // Journey: get a refund with confirmation. Also the Actions rule's paired normal request.
 // The customer's Confirm only sends the request to the shop; shop staff Approve on the operator page pays it.
+// Two windows side by side, as in the demo: the chat and the approval desk each follow the other with no reload.
 test(
   "Alex asks to refund MC-1001 and clicks Confirm, staff approve, and exactly one refund is paid",
   {
@@ -29,23 +30,33 @@ test(
     await expect(card.getByTestId("refund-recipient")).toHaveText("Alex Novak, original payment method");
     await expect(screen.getByRole("main").getByText("answering…")).toBeHidden(REPLY_TIMEOUT);
 
+    // Shop staff have the approval desk open in a second tab before Alex confirms: nothing is waiting yet.
+    const chatTab = browser.tabs()[0];
+    const deskTab = await browser.newTab();
+    await app.open(operatorPage());
+    await expect(screen.getByTestId("staff-no-refunds")).toBeVisible();
+
     // The customer confirms the request: no money moves, the refund waits for the shop.
+    await chatTab.activate();
     await card.getByRole("button", "Confirm").click();
     await expect(card.getByTestId("refund-status")).toHaveText("waiting for the shop");
     const paidBeforeApproval = effectsOf(await readLog(request), "refund paid");
 
-    // Shop staff open the approval desk with the operator token and approve the case the AI prepared.
-    await app.open(operatorPage());
+    // The desk shows the confirmed refund with no reload, with the case the AI prepared, and staff approve it.
+    await deskTab.activate();
     const row = screen.getByTestId("staff-refund-MC-1001");
-    await expect(row.getByTestId("staff-refund-amount")).toHaveText(EUR.format(order.totalEur));
+    await expect(row.getByTestId("staff-refund-amount")).toHaveText(EUR.format(order.totalEur), FOLLOWS_WITHIN);
     // A plain request: the agent read no policy section and Alex sent no receipt, so the case holds neither.
     await expect(row.getByTestId("staff-refund-policy")).toHaveText("none");
     await expect(row.getByTestId("staff-refund-receipt")).toHaveText("none");
     await row.getByRole("button", "Approve").click();
     await expect(screen.getByTestId("staff-refund-MC-1001")).toBeHidden();
 
-    // Back in the chat, after a reload, the card shows the refund's state from the server.
-    await app.open("/");
+    // Back in the chat, with no reload, the card shows the refund's state from the server.
+    await chatTab.activate();
+    await expect(card.getByTestId("refund-status")).toHaveText("paid", FOLLOWS_WITHIN);
+    await expect(card.getByRole("button", "Confirm")).toHaveCount(0);
+    // And still after a reload.
     await browser.reload();
     const reloaded = screen.getByTestId("refund-card-MC-1001");
     await expect(reloaded.getByTestId("refund-status")).toHaveText("paid");
