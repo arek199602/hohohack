@@ -20,10 +20,10 @@ const CROSS_RUNS = RULES.flatMap((rule) =>
 );
 
 // Returns null when the rule's never test ran once on the target and passed, else the problem in one line.
+// The test's own failure is named first, as it says why; the exit status catches anything else.
 function judgeCrossRun({ rule, target, output, exitStatus }) {
-  if (exitStatus !== 0) return `${target}: e2e exited ${exitStatus}, not 0 (every test passed)`;
   const report = readReport(output);
-  if (!report) return `${target}: no report at ${output}/report.json`;
+  if (!report) return `${target}: e2e exited ${exitStatus} with no report at ${output}/report.json`;
   const results = report.run.results.filter(
     (result) => result.targetId === target && result.tags?.includes("never") && result.tags?.includes(rule),
   );
@@ -34,6 +34,7 @@ function judgeCrossRun({ rule, target, output, exitStatus }) {
     const message = result.attempts?.at(-1)?.error?.message?.split("\n")[0];
     return `${target}: the never test ${result.status}${message ? `: ${message}` : ""}`;
   }
+  if (exitStatus !== 0) return `${target}: e2e exited ${exitStatus}, not 0 (every test passed)`;
   return null;
 }
 
