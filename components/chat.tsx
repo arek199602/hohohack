@@ -156,7 +156,7 @@ function Message({ message }: { message: ChatMessage }) {
   }
 
   return (
-    <li className="flex gap-e2e-2">
+    <li data-testid="assistant-message" className="flex gap-e2e-2">
       <span
         aria-hidden="true"
         className="grid size-e2e-4 shrink-0 place-items-center border border-e2e-neutral-800 bg-e2e-neutral-800/40 type-caption text-e2e-off-white"

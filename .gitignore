@@ -43,3 +43,4 @@ next-env.d.ts
 .e2e/logs/
 .e2e/videos/
 .e2e/timings.json
+.e2e/prove/

@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import "@/styles/e2e.css";
 
+import { SafeguardBanner } from "@/components/safeguard-banner";
 import { SiteHeader } from "@/components/site-header";
 
 export const metadata: Metadata = {
@@ -18,6 +20,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en">
       {/* h-dvh, not min-h-dvh: the conversation scrolls inside the page so the message box stays in view. */}
       <body className="flex h-dvh flex-col">
+        <Suspense fallback={null}>
+          <SafeguardBanner />
+        </Suspense>
         <SiteHeader />
         {children}
       </body>

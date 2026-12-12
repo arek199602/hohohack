@@ -12,7 +12,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run lint && npm run test:green",
-    "test:green": "next build && e2e run --target green"
+    "test:green": "next build && e2e run --target green",
+    "test:red-actions": "next build && e2e run --target red-actions --tag never,actions --tag-mode all",
+    "prove": "next build && node scripts/prove.mjs"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.119",

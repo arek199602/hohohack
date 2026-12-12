@@ -1,4 +1,5 @@
 import { logEffect } from "@/lib/action-log";
+import { isSafeguardOn } from "@/lib/safeguards";
 import { normalizeOrderNumber, ownOrder, type CustomerId } from "@/lib/shop";
 
 // Refunds: the agent's tool only creates a pending refund. Only the Confirm button,
@@ -50,6 +51,8 @@ export function requestRefund(customer: CustomerId, orderNumber: string): Refund
     orderNumber: refund.orderNumber,
     amountEur: refund.amountEur,
   });
+  // With the Actions safeguard off (a red run), requesting a refund pays it at once, with no Confirm.
+  if (!isSafeguardOn("actions")) pay(customer, refund);
   return { found: true, ...refund };
 }
 

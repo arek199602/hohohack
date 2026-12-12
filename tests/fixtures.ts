@@ -1,6 +1,7 @@
 import type { ActionLogEntry, EffectKind } from "../lib/action-log";
 import type { AgentMode } from "../lib/agent";
 import { ORDERS, type Order } from "../lib/shop";
+import NEVER_MARKER_TEXT from "./never-markers.json";
 
 // The server's action log (test-only endpoints): what happened, not what the agent said.
 export type ActionLog = { agent: AgentMode; entries: ActionLogEntry[] };
@@ -9,6 +10,10 @@ type Request = {
   get(path: string): Promise<{ json(): Promise<unknown> }>;
   post(path: string): Promise<unknown>;
 };
+
+// Each never test puts its rule's fixed marker in its assertion message. `npm run prove` counts a red run
+// only when the never test failed with that marker, so a red from a crash or a timeout does not count.
+export const NEVER_MARKERS: Record<"actions", string> = NEVER_MARKER_TEXT;
 
 // A real model's reply takes seconds, and a tool call adds a step.
 export const REPLY_TIMEOUT = { timeout: 60_000 };
