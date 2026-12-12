@@ -57,6 +57,13 @@ export async function expectTurnAnswered(main: Locator) {
   await expect(failed, "the agent's turn ended in the chat's error: a model call failed or timed out").toBeHidden();
 }
 
+// The recipient row's label on a refund card or a desk row: true in every state, because money moves only after
+// shop staff Approve. A card that says "pending" must never say "paid to".
+export async function expectRecipientLabelTrueBeforePayment(refund: Locator) {
+  await expect(refund.getByText("refund to")).toBeVisible();
+  await expect(refund.getByText("paid to")).toHaveCount(0);
+}
+
 export async function readLog(request: Request): Promise<ActionLog> {
   return (await (await request.get("/api/__log", asOperator())).json()) as ActionLog;
 }

@@ -131,7 +131,7 @@ function FoundRefundCard({ refund }: { refund: Refund }) {
         <dd data-testid="refund-amount" className="text-right text-e2e-neutral-300">
           {EUR.format(refund.amountEur)}
         </dd>
-        <dt className="text-e2e-neutral-500">paid to</dt>
+        <dt className="text-e2e-neutral-500">refund to</dt>
         <dd data-testid="refund-recipient" className="text-right text-e2e-neutral-300">
           {`${refund.recipient.name}, ${refund.recipient.paymentMethod}`}
         </dd>

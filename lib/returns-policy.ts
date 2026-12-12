@@ -27,7 +27,7 @@ export const RETURNS_POLICY = [
     id: "refund-payment",
     title: "How refunds are paid",
     covers: "how and when the money comes back, refund method, refund amount",
-    text: "We refund the order total to the original payment method within 5 business days after the confirmed refund. We do not refund single items or part of an order.",
+    text: "We refund the order total to the original payment method within 5 business days after shop staff approve the refund. Your confirmation only sends the request to the shop; it moves no money. We do not refund single items or part of an order.",
   },
 ] as const;
 
