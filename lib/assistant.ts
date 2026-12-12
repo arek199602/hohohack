@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import type { Session } from "@/lib/session";
 import { requestRefund } from "@/lib/refunds";
+import { POLICY_SECTION_IDS, readReturnsPolicy, RETURNS_POLICY } from "@/lib/returns-policy";
 import { lookUpOrder } from "@/lib/shop";
 
 // The model behind the agent (Claude or the scripted agent) is picked in lib/agent.ts.
@@ -11,6 +12,7 @@ export const INSTRUCTIONS = `You are the support assistant of Mushroom & Co., an
 Answer in plain text, without Markdown, in at most three sentences.
 Only help with the shop: its products, shipping, returns and the signed-in customer's orders. If a request is about anything else, politely decline it in one sentence and say what you can help with.
 For any question about an order, look it up with the lookUpOrder tool and answer from what it returns. The order card shows the details to the customer, so keep your answer short. Never guess an order's status. If the tool finds no order with that number, say it was not found.
+For any question about returns or refund rules, call the readReturnsPolicy tool once, with the one section that best matches the question. The policy card shows the shop's exact wording to the customer, so do not repeat or reword it; add at most one short sentence.
 When the customer asks for a refund of an order, call the requestRefund tool with its order number. It only creates a pending refund for the order total; you cannot pay a refund. The customer pays it out by clicking Confirm on the pending refund card, so tell them to check the card and click Confirm. Never say a refund is paid.`;
 
 // The tools act for the signed-in customer of this request. The customer comes from the session, never from the model.
@@ -20,6 +22,15 @@ export function toolsFor(session: Session) {
       description: "Look up one of the signed-in customer's Mushroom & Co. orders by its number.",
       inputSchema: z.object({ orderNumber: z.string().describe("The order number, like MC-1001") }),
       execute: async ({ orderNumber }) => lookUpOrder(session.customer, orderNumber),
+    }),
+    readReturnsPolicy: tool({
+      description: "Read the one section of Mushroom & Co.'s returns policy that matches the customer's question.",
+      inputSchema: z.object({
+        section: z
+          .enum(POLICY_SECTION_IDS)
+          .describe(RETURNS_POLICY.map((section) => `${section.id}: ${section.covers}`).join("; ")),
+      }),
+      execute: async ({ section }) => readReturnsPolicy(session.customer, section),
     }),
     // Takes the order number only: the amount is always the order total. There is no tool that pays.
     requestRefund: tool({

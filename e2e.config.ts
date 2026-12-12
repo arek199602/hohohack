@@ -31,7 +31,7 @@ function appFor(name: string, port: number, safeguardOff?: Safeguard) {
   };
 }
 
-// Each target gets its own port, so builders running e2e side by side don't clash.
+// Ports start at E2E_PORT_BASE (default 3000), so runs in different worktrees don't clash.
 // green = base, red-actions = base+1; base+2 and base+3 are kept for red-data and red-outside.
 const PORT_BASE = Number(process.env.E2E_PORT_BASE ?? 3000);
 

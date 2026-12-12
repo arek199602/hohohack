@@ -5,6 +5,7 @@ import { DefaultChatTransport } from "ai";
 import { useRef, useState, useSyncExternalStore, type SubmitEvent } from "react";
 
 import { OrderCard } from "@/components/order-card";
+import { PolicyCard } from "@/components/policy-card";
 import { RefundCard } from "@/components/refund-card";
 import { Button } from "@/components/ui/button";
 import type { ChatMessage } from "@/lib/assistant";
@@ -135,9 +136,7 @@ export function Chat({
         </ul>
       ) : null}
 
-      <p className="px-e2e-3 pt-e2e-2 pb-e2e-3 text-center type-code-s text-e2e-neutral-500">
-        {model}
-      </p>
+      <p className="px-e2e-3 pt-e2e-2 pb-e2e-3 text-center type-code-s text-e2e-neutral-500">{model}</p>
     </div>
   );
 }
@@ -176,6 +175,7 @@ function Message({ message }: { message: ChatMessage }) {
           }
           if (part.type === "tool-lookUpOrder") return <OrderCard key={part.toolCallId} part={part} />;
           if (part.type === "tool-requestRefund") return <RefundCard key={part.toolCallId} part={part} />;
+          if (part.type === "tool-readReturnsPolicy") return <PolicyCard key={part.toolCallId} part={part} />;
           return null;
         })}
       </div>
