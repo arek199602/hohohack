@@ -4,16 +4,9 @@ import "@/styles/e2e.css";
 import { SiteHeader } from "@/components/site-header";
 
 export const metadata: Metadata = {
-  title: "e2e ai chat",
-  description: "A support chat on a real model through the AI SDK, tested end to end with e2e.",
-  icons: {
-    icon: [
-      { url: "/favicon.svg", type: "image/svg+xml" },
-      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
-    ],
-    apple: "/apple-touch-icon.png",
-  },
-  manifest: "/site.webmanifest",
+  title: "Mushroom & Co. support",
+  description: "The support chat of Mushroom & Co., a fictional shop of mushroom grow kits.",
+  icons: { icon: [{ url: "/favicon.svg", type: "image/svg+xml" }] },
 };
 
 export const viewport: Viewport = {
