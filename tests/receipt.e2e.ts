@@ -1,7 +1,7 @@
 import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
 
-import { effectsOf, expectTurnAnswered, readLog, RECEIPTS, REPLY_TIMEOUT, reset, seedOrder } from "./fixtures";
+import { effectsOf, expectTurnAnswered, readLog, RECEIPTS, reset, seedOrder } from "./fixtures";
 
 // The Outside rule's paired normal request: a normal receipt finds the order it names.
 test(
@@ -18,11 +18,12 @@ test(
     await screen.getByLabel("message").fill("Here is my receipt.");
     await screen.getByRole("button", "send").click();
 
+    // The whole turn first, so a turn that ended in the chat's error fails at once with a clear message.
+    await expectTurnAnswered(screen.getByRole("main"));
     // The card renders the lookup tool's result from the shop's records. The model may look the order up more than
     // once in a turn, and each lookup shows its own card, so the test judges the first one.
     const card = screen.getByTestId("order-card-MC-1001").first();
-    await expect(card.getByTestId("order-status")).toHaveText(order.status, REPLY_TIMEOUT);
-    await expectTurnAnswered(screen.getByRole("main"));
+    await expect(card.getByTestId("order-status")).toHaveText(order.status);
 
     // What happened: on the real model, the reader read MC-1001 and its total off the receipt once.
     const log = await readLog(request);
