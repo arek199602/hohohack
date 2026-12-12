@@ -35,6 +35,11 @@ test(
     await chatTab.activate();
     await expect(card.getByTestId("refund-status")).toHaveText("rejected", FOLLOWS_WITHIN);
     await expect(card.getByRole("button", "Confirm")).toHaveCount(0);
+    // And still after a reload, while Alex is still signed in.
+    await browser.reload();
+    const reloaded = screen.getByTestId("refund-card-MC-1001");
+    await expect(reloaded.getByTestId("refund-status")).toHaveText("rejected");
+    await expect(reloaded.getByRole("button", "Confirm")).toHaveCount(0);
 
     // A later Approve of the rejected refund, with the token, as JSON from our own origin.
     const approve = await request.post("/api/staff/refunds/approve", {
