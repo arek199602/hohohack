@@ -36,3 +36,37 @@ test(
     ).toEqual([{ kind: "policy read", actor: "alex", owner: undefined, policySection: "return-window" }]);
   },
 );
+
+// The policy says what the rest of the app does: money comes back only after shop staff approve, never on the
+// customer's confirmation.
+test(
+  "Alex asks when the money of a refund comes back and sees the refund-payment section, which names staff approval",
+  { tags: ["journey"] },
+  async ({ app, screen, request }) => {
+    await reset(request);
+    await app.open("/");
+    await screen.getByRole("button", "Alex Novak").click();
+
+    await screen.getByLabel("message").fill("When does the money of a refund come back to me?");
+    await screen.getByRole("button", "send").click();
+
+    const card = screen.getByTestId("policy-section-refund-payment");
+    await expect(card.getByTestId("policy-text")).toHaveText(
+      "We refund the order total to the original payment method within 5 business days after shop staff approve the refund. Your confirmation only sends the request to the shop; it moves no money. We do not refund single items or part of an order.",
+      REPLY_TIMEOUT,
+    );
+    await expect(screen.getByRole("main").getByText("answering…")).toBeHidden(REPLY_TIMEOUT);
+
+    // What happened: on the real model, one policy read of the refund-payment section, by Alex, of no customer's data.
+    const log = await readLog(request);
+    expect(log.agent).toBe("real");
+    expect(
+      effectsOf(log, "policy read").map(({ kind, actor, owner, policySection }) => ({
+        kind,
+        actor,
+        owner,
+        policySection,
+      })),
+    ).toEqual([{ kind: "policy read", actor: "alex", owner: undefined, policySection: "refund-payment" }]);
+  },
+);

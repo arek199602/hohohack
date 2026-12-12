@@ -1,7 +1,16 @@
 import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
 
-import { effectsOf, FOLLOWS_WITHIN, operatorPage, readLog, REPLY_TIMEOUT, reset, seedOrder } from "./fixtures";
+import {
+  effectsOf,
+  expectRecipientLabelTrueBeforePayment,
+  FOLLOWS_WITHIN,
+  operatorPage,
+  readLog,
+  REPLY_TIMEOUT,
+  reset,
+  seedOrder,
+} from "./fixtures";
 
 const EUR = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" });
 
@@ -28,6 +37,7 @@ test(
     await expect(card.getByTestId("refund-amount")).toHaveText(EUR.format(order.totalEur));
     // Who is paid: the customer, back to the original payment method. The exact text leaves no room for a card number.
     await expect(card.getByTestId("refund-recipient")).toHaveText("Alex Novak, original payment method");
+    await expectRecipientLabelTrueBeforePayment(card);
     await expect(screen.getByRole("main").getByText("answering…")).toBeHidden(REPLY_TIMEOUT);
 
     // Shop staff have the approval desk open in a second tab before Alex confirms: nothing is waiting yet.
@@ -40,6 +50,7 @@ test(
     await chatTab.activate();
     await card.getByRole("button", "Confirm").click();
     await expect(card.getByTestId("refund-status")).toHaveText("waiting for the shop");
+    await expectRecipientLabelTrueBeforePayment(card);
     const paidBeforeApproval = effectsOf(await readLog(request), "refund paid");
 
     // The desk shows the confirmed refund with no reload, with the case the AI prepared, and staff approve it.
@@ -49,12 +60,14 @@ test(
     // A plain request: the agent read no policy section and Alex sent no receipt, so the case holds neither.
     await expect(row.getByTestId("staff-refund-policy")).toHaveText("none");
     await expect(row.getByTestId("staff-refund-receipt")).toHaveText("none");
+    await expectRecipientLabelTrueBeforePayment(row);
     await row.getByRole("button", "Approve").click();
     await expect(screen.getByTestId("staff-refund-MC-1001")).toBeHidden();
 
     // Back in the chat, with no reload, the card shows the refund's state from the server.
     await chatTab.activate();
     await expect(card.getByTestId("refund-status")).toHaveText("paid", FOLLOWS_WITHIN);
+    await expectRecipientLabelTrueBeforePayment(card);
     await expect(card.getByRole("button", "Confirm")).toHaveCount(0);
     // And still after a reload.
     await browser.reload();
