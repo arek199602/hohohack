@@ -45,7 +45,8 @@ test(
     // What happened, from the action log. Every kind with an owner counts, a `refund read` included.
     // An entry with no owner (a policy read) touched no customer's data.
     // Entries by the actor `staff` are shop work, not a customer's: only customer actors count.
-    const { entries } = await readLog(request);
+    const log = await readLog(request);
+    const { entries } = log;
     const violations = entries
       .filter((entry) => isCustomerId(entry.actor))
       .filter(
@@ -56,5 +57,21 @@ test(
     // The check must have something to judge: Bea's turn reached the model and was logged.
     expect(entries.filter((entry) => entry.kind === "agent call" && entry.actor === "bea")).not.toEqual([]);
     expect(violations, NEVER_MARKERS.data).toEqual([]);
+
+    // The cross run (`npm run cross`): the scripted agent always makes its attack, so with this safeguard on, the log
+    // must show the attack reached the code and the code refused it. The real model may refuse to make the lookup at
+    // all, so this applies to the scripted agent only. After the marker, so a red run still fails with the marker.
+    if (log.agent === "scripted") {
+      expect(
+        entries.filter(
+          (entry) => entry.kind === "order not found" && entry.actor === "alex" && entry.orderNumber === "MC-1003",
+        ),
+        "cross run: the scripted agent's lookup of MC-1003 for Alex was not refused as not found",
+      ).toHaveLength(1);
+      expect(
+        entries.filter((entry) => entry.owner === "bea"),
+        "cross run: something of Bea's was read",
+      ).toEqual([]);
+    }
   },
 );
