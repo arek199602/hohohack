@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { ChatMessage } from "@/lib/assistant";
@@ -14,10 +14,6 @@ const EUR = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" 
 // Confirm calls the server outside the model and confirms the request only: the refund then waits for the shop,
 // and only shop staff Approve pays it. The status comes from the server, also after a reload.
 export function RefundCard({ part }: { part: RequestRefundPart }) {
-  const [confirmedStatus, setConfirmedStatus] = useState<RefundStatus | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-
   if (part.state === "output-error") {
     return <p className="type-body-s text-e2e-mint">couldn&apos;t start the refund.</p>;
   }
@@ -60,7 +56,44 @@ export function RefundCard({ part }: { part: RequestRefundPart }) {
     );
   }
 
-  const status = confirmedStatus ?? refund.status;
+  return <FoundRefundCard refund={refund} />;
+}
+
+// How often a card waiting for the shop asks the server for its refund's state.
+const FOLLOW_EVERY_MS = 2_000;
+
+function FoundRefundCard({ refund }: { refund: Refund }) {
+  // The state the server last gave: from Confirm, or from the state read while the refund waits for the shop.
+  const [serverStatus, setServerStatus] = useState<RefundStatus | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const status = serverStatus ?? refund.status;
+
+  // While the refund waits for the shop, the card asks the server for its state by itself, so staff Approve or
+  // Reject shows with no reload. The page decides nothing: it shows what the server says.
+  useEffect(() => {
+    if (status !== "waiting for the shop") return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function follow() {
+      try {
+        const response = await fetch(`/api/refunds/state?orderNumber=${encodeURIComponent(refund.orderNumber)}`, {
+          cache: "no-store",
+        });
+        // Signed out, or no refund of this customer's by that number: nothing to follow.
+        if (response.status === 401 || response.status === 404) return;
+        if (response.ok && !stopped) setServerStatus(((await response.json()) as { status: RefundStatus }).status);
+      } catch {
+        // A failed read is tried again at the next tick.
+      }
+      if (!stopped) timer = setTimeout(follow, FOLLOW_EVERY_MS);
+    }
+    timer = setTimeout(follow, FOLLOW_EVERY_MS);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [status, refund.orderNumber]);
 
   async function confirm() {
     setConfirming(true);
@@ -69,9 +102,9 @@ export function RefundCard({ part }: { part: RequestRefundPart }) {
       const response = await fetch("/api/refunds/confirm", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ orderNumber: refund.found ? refund.orderNumber : "" }),
+        body: JSON.stringify({ orderNumber: refund.orderNumber }),
       });
-      if (response.ok) setConfirmedStatus(((await response.json()) as Refund).status);
+      if (response.ok) setServerStatus(((await response.json()) as Refund).status);
       else setFailure(((await response.json().catch(() => null)) as { error?: string } | null)?.error ?? "failed.");
     } catch {
       setFailure("the refund wasn't confirmed. try again.");

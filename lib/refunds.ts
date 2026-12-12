@@ -129,6 +129,18 @@ export function withCurrentRefunds(customer: CustomerId, messages: ChatMessage[]
   }));
 }
 
+// A refund's current state, read for the signed-in customer only. Another customer's refund and a missing one give
+// the same answer, null, as an order that doesn't exist. It writes nothing to the action log and changes no refund.
+// The customer comes from the server's session (or ToolAccess), never from the page or the model.
+export function refundStateOf(
+  customer: CustomerId,
+  orderNumber: string,
+): { orderNumber: string; status: RefundStatus } | null {
+  const refund = refunds().get(normalizeOrderNumber(orderNumber));
+  if (!refund || refund.owner !== customer) return null;
+  return { orderNumber: refund.orderNumber, status: refund.status };
+}
+
 export type RefundResult = { ok: true; refund: Refund } | { ok: false; error: string };
 
 // Called only by the Confirm button's endpoint, never by the model. It re-checks that the refund belongs to the
