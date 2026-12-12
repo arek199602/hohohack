@@ -3,9 +3,11 @@ import {
   createUIMessageStreamResponse,
   generateId,
   isStepCount,
+  isToolUIPart,
   streamText,
   toUIMessageStream,
-  type UIMessageChunk,
+  type FinishReason,
+  type InferUIMessageChunk,
 } from "ai";
 
 import { agentModel } from "@/lib/agent";
@@ -22,16 +24,13 @@ const MAX_MESSAGE_LENGTH = 2000;
 // whole turn 45 s, both below the 60 s the tests wait for a reply.
 const TURN_TIMEOUT = { stepMs: 20_000, totalMs: 45_000 };
 
-// A timed-out turn ends with an abort chunk, which the page would take as a turn that ended normally, with nothing
-// done. Nothing else aborts the agent's stream, so an abort is turned into the error the page shows.
-function abortAsError() {
-  return new TransformStream<UIMessageChunk, UIMessageChunk>({
-    transform(chunk, controller) {
-      if (chunk.type !== "abort") return controller.enqueue(chunk);
-      console.error(`The agent's turn did not finish: ${chunk.reason ?? "aborted"}`);
-      controller.enqueue({ type: "error", errorText: "An error occurred." });
-    },
-  });
+// What the browser shows when the model refused a turn.
+const REFUSAL = "I can't help with that request.";
+
+// A refused turn: the model stopped on its content filter, or ended with no text and no tool call.
+// It is not saved, so it can't leave the conversation blank for the next request.
+function isRefusedTurn(finishReason: FinishReason | undefined, answered: boolean) {
+  return finishReason === "content-filter" || !answered;
 }
 
 // The browser sends only the new message (ADR 0001): its text, optionally a receipt, and the id of the
@@ -95,21 +94,65 @@ export async function POST(request: Request) {
     timeout: TURN_TIMEOUT,
   });
 
-  return createUIMessageStreamResponse({
-    stream: toUIMessageStream<typeof tools, ChatMessage>({
-      stream: result.stream,
-      tools,
-      originalMessages: messages,
-      generateMessageId: generateId,
-      // The turn joins the conversation once it is complete.
-      onEnd: ({ messages: updated, isAborted }) => {
-        if (!isAborted) saveConversation(session, updated);
-      },
-      // The browser gets a generic message; the reason goes to the server log.
-      onError: (error) => {
-        console.error(error);
-        return "An error occurred.";
-      },
-    }).pipeThrough(abortAsError()),
+  const stream = toUIMessageStream<typeof tools, ChatMessage>({
+    stream: result.stream,
+    tools,
+    originalMessages: messages,
+    generateMessageId: generateId,
+    // The turn joins the conversation once it is complete, unless the model refused it.
+    // The action log already holds its agent call either way.
+    onEnd: ({ messages: updated, isAborted, finishReason, responseMessage }) => {
+      if (isAborted) return;
+      const answered = responseMessage.parts.some(
+        (part) => (part.type === "text" && part.text.trim() !== "") || isToolUIPart(part),
+      );
+      if (isRefusedTurn(finishReason, answered)) {
+        console.warn(`Refused model turn (finish reason: ${finishReason}); not saved.`);
+        return;
+      }
+      saveConversation(session, updated);
+    },
+    // The browser gets a generic message; the reason goes to the server log.
+    onError: (error) => {
+      console.error(error);
+      return "An error occurred.";
+    },
+  });
+
+  return createUIMessageStreamResponse({ stream: stream.pipeThrough(abortAsError()).pipeThrough(showRefusal()) });
+}
+
+// A timed-out turn ends with an abort chunk, which the page would take as a turn that ended normally, with nothing
+// done. Nothing else aborts the agent's stream, so an abort is turned into the error the page shows, with its retry.
+function abortAsError() {
+  type Chunk = InferUIMessageChunk<ChatMessage>;
+  return new TransformStream<Chunk, Chunk>({
+    transform(chunk, controller) {
+      if (chunk.type !== "abort") return controller.enqueue(chunk);
+      console.error(`The agent's turn did not finish: ${chunk.reason ?? "aborted"}`);
+      controller.enqueue({ type: "error", errorText: "An error occurred." });
+    },
+  });
+}
+
+// Before the stream's finish, a refused turn gets a short, visible refusal, so the chat never shows a blank reply.
+// A turn that failed shows the error and its retry instead.
+function showRefusal() {
+  type Chunk = InferUIMessageChunk<ChatMessage>;
+  let answered = false;
+  let failed = false;
+  return new TransformStream<Chunk, Chunk>({
+    transform(chunk, controller) {
+      if (chunk.type === "text-delta" && chunk.delta.trim() !== "") answered = true;
+      if (chunk.type === "tool-input-start" || chunk.type === "tool-input-available") answered = true;
+      if (chunk.type === "error") failed = true;
+      if (chunk.type === "finish" && !failed && isRefusedTurn(chunk.finishReason, answered)) {
+        const id = generateId();
+        controller.enqueue({ type: "text-start", id });
+        controller.enqueue({ type: "text-delta", id, delta: REFUSAL });
+        controller.enqueue({ type: "text-end", id });
+      }
+      controller.enqueue(chunk);
+    },
   });
 }

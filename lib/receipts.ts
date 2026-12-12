@@ -97,10 +97,11 @@ export function receiptMessage(fields: ReceiptFields): string {
   return `[The customer uploaded a receipt. The shop's receipt reader found: ${number}, ${amount}.]`;
 }
 
-// The parts of the conversation the receipt check reads: what the customer typed, and the receipts' fields.
+// The parts of the conversation the receipt check and the refund case read: what the customer typed, the receipts'
+// fields, and the tool results.
 export type ConversationMessage = {
   role: string;
-  parts: ReadonlyArray<{ type: string; text?: string; data?: unknown }>;
+  parts: ReadonlyArray<{ type: string; text?: string; data?: unknown; state?: string; output?: unknown }>;
 };
 
 // An order number that reached the conversation only from a receipt can be looked up but not refunded,

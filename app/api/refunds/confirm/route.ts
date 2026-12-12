@@ -1,8 +1,9 @@
+import { fromOurPage } from "@/lib/our-page";
 import { confirmRefund } from "@/lib/refunds";
 import { readSession } from "@/lib/session";
 
-// The Confirm button on a pending refund card: POST { orderNumber }. The only way a refund gets paid,
-// and it runs outside the model. The customer comes from the session, never from the request body.
+// The Confirm button on a pending refund card: POST { orderNumber }. It confirms the request only: no money moves,
+// the refund waits for the shop. It runs outside the model. The customer comes from the session, never from the body.
 export async function POST(request: Request) {
   if (!fromOurPage(request)) return Response.json({ error: "Confirm only from the support chat." }, { status: 403 });
   const session = await readSession();
@@ -14,18 +15,4 @@ export async function POST(request: Request) {
   const result = confirmRefund(session.customer, body.orderNumber);
   if (!result.ok) return Response.json({ error: result.error }, { status: 409 });
   return Response.json(result.refund);
-}
-
-// Our own page sends JSON, and its Origin, which a browser sends on every POST from a page, is this server's.
-// A form or a text/plain request from another site is refused, whatever cookie it carries.
-function fromOurPage(request: Request): boolean {
-  const type = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
-  if (type !== "application/json") return false;
-  const origin = request.headers.get("origin");
-  if (origin === null) return true;
-  try {
-    return new URL(origin).host === request.headers.get("host");
-  } catch {
-    return false;
-  }
 }
