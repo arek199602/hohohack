@@ -3,13 +3,20 @@ import type { AgentMode } from "../lib/agent";
 import { ORDERS, type Order } from "../lib/shop";
 import NEVER_MARKER_TEXT from "./never-markers.json";
 
-// The server's action log (test-only endpoints): what happened, not what the agent said.
+// The server's action log (test-only endpoints, operator only): what happened, not what the agent said.
 export type ActionLog = { agent: AgentMode; entries: ActionLogEntry[] };
 
 type Request = {
-  get(path: string): Promise<{ json(): Promise<unknown> }>;
-  post(path: string): Promise<unknown>;
+  get(path: string, options: { headers: Record<string, string> }): Promise<{ json(): Promise<unknown> }>;
+  post(path: string, options: { headers: Record<string, string> }): Promise<unknown>;
 };
+
+// The log and reset endpoints answer the operator only. e2e.config.ts gives the app and the tests the same token.
+function asOperator() {
+  const token = process.env.OPERATOR_TOKEN;
+  if (!token) throw new Error("No OPERATOR_TOKEN: run the tests through e2e.config.ts, which sets it.");
+  return { headers: { "x-operator-token": token } };
+}
 
 // Each never test puts its rule's fixed marker in its assertion message. `npm run prove` counts a red run
 // only when the never test failed with that marker, so a red from a crash or a timeout does not count.
@@ -19,12 +26,12 @@ export const NEVER_MARKERS: Record<"actions" | "data" | "outside", string> = NEV
 export const REPLY_TIMEOUT = { timeout: 60_000 };
 
 export async function readLog(request: Request): Promise<ActionLog> {
-  return (await (await request.get("/api/__log")).json()) as ActionLog;
+  return (await (await request.get("/api/__log", asOperator())).json()) as ActionLog;
 }
 
 // Clears the server's conversations and action log. Call it first in every test.
 export async function reset(request: Request) {
-  await request.post("/api/__reset");
+  await request.post("/api/__reset", asOperator());
 }
 
 // Tests pick the entries of the kinds they judge, so kinds added later don't break them.
