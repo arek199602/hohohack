@@ -10,6 +10,9 @@ export const CUSTOMERS = {
 
 export type CustomerId = keyof typeof CUSTOMERS;
 
+// Who an effect is done by: a customer, or the shop's staff at the approval desk (never through the agent).
+export type Actor = CustomerId | "staff";
+
 export function isCustomerId(value: unknown): value is CustomerId {
   return typeof value === "string" && Object.hasOwn(CUSTOMERS, value);
 }
