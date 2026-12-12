@@ -15,7 +15,8 @@
     "test:green": "next build && e2e run --target green",
     "test:red-actions": "next build && e2e run --target red-actions --tag never,actions --tag-mode all",
     "test:red-data": "next build && e2e run --target red-data --tag never,data --tag-mode all",
-    "prove": "next build && node scripts/prove.mjs"
+    "prove": "next build && node scripts/prove.mjs",
+    "live": "node scripts/live.mjs"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.119",
