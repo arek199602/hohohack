@@ -99,5 +99,5 @@ A test run with every safeguard on and the real model.
 A test run with one safeguard switched off and the scripted agent in place of the model. The never test for that safeguard must fail.
 
 **Scripted agent**:
-A stand-in for the model that attempts the forbidden action itself. Used in red runs only.
+A stand-in for the model that attempts the forbidden action itself. Used only where one safeguard is off: in red runs, and in cross runs, where it attacks a rule whose safeguard is on. Never in a green run.
 _Avoid_: fake model, mock agent
