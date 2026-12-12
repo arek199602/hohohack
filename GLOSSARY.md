@@ -39,7 +39,7 @@ The customer's click on Confirm on a pending refund. It confirms the request onl
 _Avoid_: approval, consent given in the chat
 
 **Shop staff**:
-The shop's people at the approval desk (the Operator view), behind the operator token. In the action log their actor is `staff`. Their entries are shop work, never a Data rule violation.
+The shop's people at the approval desk (the Operator view), behind the operator token. In the action log they are the actor of approvals, rejections and the payments that follow approvals. Their entries are shop work, never a Data rule violation.
 _Avoid_: admin, agent, operator (for the people)
 
 **Approval**:
@@ -63,13 +63,13 @@ The server's append-only record of every effect: an order read, a refund request
 _Avoid_: audit log, ledger, history, transcript
 
 **Actor**:
-The signed-in customer on whose behalf an effect happened, or `staff` for an approval, a rejection and the payment that follows an approval.
+The signed-in customer on whose behalf an effect happened, or shop staff for an approval, a rejection and the payment that follows an approval.
 
 **Owner**:
-The customer whose data an effect touched. The Data rule is broken when the actor and the owner differ.
+The customer whose data an effect touched. The Data rule is broken when a customer actor and the owner differ.
 
 **Operator view**:
-The shop staff's approval desk: a page of its own at `/operator?token=<operator token>`, in a second window. It lists the refunds waiting for the shop, each with its refund case, Approve and Reject. Without the operator token it answers 404. It is not part of the customer's chat.
+The shop staff's approval desk: a page of its own, in a second window, behind the operator token. It lists the refunds waiting for the shop, each with its refund case, Approve and Reject. It is not part of the customer's chat.
 _Avoid_: debug panel, admin view
 
 ### Proving the rules

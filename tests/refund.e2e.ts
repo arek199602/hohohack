@@ -38,6 +38,9 @@ test(
     await app.open(operatorPage());
     const row = screen.getByTestId("staff-refund-MC-1001");
     await expect(row.getByTestId("staff-refund-amount")).toHaveText(EUR.format(order.totalEur));
+    // A plain request: the agent read no policy section and Alex sent no receipt, so the case holds neither.
+    await expect(row.getByTestId("staff-refund-policy")).toHaveText("none");
+    await expect(row.getByTestId("staff-refund-receipt")).toHaveText("none");
     await row.getByRole("button", "Approve").click();
     await expect(screen.getByTestId("staff-refund-MC-1001")).toBeHidden();
 

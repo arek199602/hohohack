@@ -22,6 +22,11 @@ function asOperator() {
   return { headers: { "x-operator-token": operatorToken() } };
 }
 
+// Shop staff's Approve or Reject sent straight to its endpoint: the operator token, JSON, from the app's own origin.
+export function asStaffFrom(origin: string) {
+  return { headers: { ...asOperator().headers, origin } };
+}
+
 // The shop staff's approval desk, opened with the operator token in the URL, as a second browser tab would.
 export function operatorPage(): string {
   return `/operator?token=${encodeURIComponent(operatorToken())}`;

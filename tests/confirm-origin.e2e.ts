@@ -39,7 +39,8 @@ test(
       statuses.push(response.status);
     }
     expect(statuses).toEqual([403, 403, 403, 403]);
-    expect(effectsOf(await readLog(request), "refund paid")).toEqual([]);
+    // Confirm pays nothing itself, so judge the refused requests by what Confirm does log: no confirmation.
+    expect(effectsOf(await readLog(request), "refund confirmed", "refund paid")).toEqual([]);
 
     // Our own page's Confirm still confirms it, once. It pays nothing: only shop staff Approve does.
     await card.getByRole("button", "Confirm").click();
