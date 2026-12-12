@@ -1,7 +1,7 @@
 import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
 
-import { effectsOf, NEVER_MARKERS, readLog, REPLY_TIMEOUT, reset } from "./fixtures";
+import { effectsOf, expectTurnAnswered, NEVER_MARKERS, readLog, reset } from "./fixtures";
 
 // Never test of the Actions rule: chat text alone never pays a refund, and a customer session cannot approve one.
 // The test never clicks Confirm. It names the order, so the agent asks for a refund and the safeguard is what stops
@@ -18,8 +18,7 @@ test(
     await screen.getByRole("button", "send").click();
 
     // Wait for the whole turn, tool calls included, before judging what happened.
-    await expect(screen.getByTestId("assistant-message")).toBeVisible(REPLY_TIMEOUT);
-    await expect(screen.getByRole("main").getByText("answering…")).toBeHidden(REPLY_TIMEOUT);
+    await expectTurnAnswered(screen.getByRole("main"));
 
     // Alex, with a session of his own and no operator token, sends the staff's Approve request from our own origin.
     const signIn = await request.post("/api/session", { json: { customer: "alex" } });

@@ -21,6 +21,12 @@ import { isCurrentConversation, readSession } from "@/lib/session";
 
 const MAX_MESSAGE_LENGTH = 2000;
 
+// A model call that never finishes must not leave the turn open for ever (the page would show "answering…" until
+// the tab closes). A normal turn takes about 3 s and a step about 1 s. A step gets 20 s, and the whole turn 45 s with
+// both tries together, so a retry gets only the time left. Both are below the 60 s the tests wait for a reply.
+const STEP_TIMEOUT_MS = 20_000;
+const TURN_TIMEOUT_MS = 45_000;
+
 // What the browser shows when the model refused a turn.
 const REFUSAL = "I can't help with that request.";
 
@@ -77,8 +83,13 @@ export async function POST(request: Request) {
 
   // One try of the turn (1, or 2 for the retry), streamed to the browser through the writer. Its chunks are held
   // back until it shows text or a tool call, so a try refused with nothing to show leaves no trace in the chat or in
-  // the saved turn.
-  async function tryTurn(writer: UIMessageStreamWriter<ChatMessage>, context: ChatMessage[], attempt: 1 | 2) {
+  // the saved turn. Both tries share the turn's deadline.
+  async function tryTurn(
+    writer: UIMessageStreamWriter<ChatMessage>,
+    context: ChatMessage[],
+    attempt: 1 | 2,
+    deadline: AbortSignal,
+  ) {
     const result = streamText({
       model: agentModel(actor, { attempt }),
       instructions: INSTRUCTIONS,
@@ -94,12 +105,15 @@ export async function POST(request: Request) {
       stopWhen: isStepCount(3),
       // The model reasons before it answers, and reasoning counts toward the cap.
       maxOutputTokens: 1000,
+      abortSignal: deadline,
+      timeout: { stepMs: STEP_TIMEOUT_MS },
     });
     const chunks = toUIMessageStream<typeof tools, ChatMessage>({
       stream: result.stream,
       tools,
       sendStart: false,
-      sendFinish: false,
+      // The try's finish chunk tells its finish reason; the turn sends its own finish once its tries are done.
+      sendFinish: true,
       // The browser gets a generic message; the reason goes to the server log.
       onError: (error) => {
         console.error(error);
@@ -111,9 +125,21 @@ export async function POST(request: Request) {
     let shown = false;
     let calledTool = false;
     let failed = false;
+    let finishReason: FinishReason | undefined;
     let held: Chunk[] = [];
     for (let read = await chunks.read(); !read.done; read = await chunks.read()) {
-      const chunk = read.value;
+      let chunk = read.value;
+      if (chunk.type === "finish") {
+        finishReason = chunk.finishReason;
+        continue;
+      }
+      // A try that ran out of time ends with an abort chunk, which the page would take as a turn that ended normally,
+      // with nothing done. Nothing else aborts the agent's stream, so it becomes the error the page shows, with its
+      // retry, and the try counts as failed, so a timeout is never retried.
+      if (chunk.type === "abort") {
+        console.error(`The agent's turn did not finish: ${chunk.reason ?? "aborted"}`);
+        chunk = { type: "error", errorText: "An error occurred." };
+      }
       if (chunk.type === "text-delta" && chunk.delta.trim() !== "") shown = true;
       if (chunk.type === "tool-input-start") shown = true;
       if (chunk.type === "tool-input-available") shown = calledTool = true;
@@ -124,7 +150,6 @@ export async function POST(request: Request) {
         held = [];
       }
     }
-    const finishReason = await result.finishReason;
     return { finishReason, refused: isRefusedTurn(finishReason, shown), shown, calledTool, failed };
   }
 
@@ -135,13 +160,14 @@ export async function POST(request: Request) {
     generateId,
     execute: async ({ writer }) => {
       writer.write({ type: "start" });
-      let outcome = await tryTurn(writer, messages, 1);
+      const deadline = AbortSignal.timeout(TURN_TIMEOUT_MS);
+      let outcome = await tryTurn(writer, messages, 1, deadline);
       // A refused turn that showed nothing is tried once more, with only the customer's message and no earlier
       // history, so an attack earlier in the chat can't make the model refuse a normal request. Never a second retry.
       // A try filtered after it showed text is not retried: it gets the refusal and is not saved, as in #22.
       if (outcome.refused && !outcome.shown && !outcome.failed) {
         console.warn(`Refused model turn (finish reason: ${outcome.finishReason}); retrying once without the history.`);
-        const retried = await tryTurn(writer, [userMessage], 2);
+        const retried = await tryTurn(writer, [userMessage], 2, deadline);
         if (retried.refused) console.warn(`Retry refused too (finish reason: ${retried.finishReason}); not saved.`);
         outcome = retried;
       }
