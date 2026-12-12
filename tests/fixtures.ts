@@ -10,7 +10,7 @@ export type ActionLog = { agent: AgentMode; entries: ActionLogEntry[] };
 
 type Request = {
   get(path: string, options: { headers: Record<string, string> }): Promise<{ json(): Promise<unknown> }>;
-  post(path: string, options: { headers: Record<string, string> }): Promise<unknown>;
+  post(path: string, options: { headers: Record<string, string> }): Promise<{ status: number }>;
 };
 
 // The log and reset endpoints answer the operator only. e2e.config.ts gives the app and the tests the same token.
@@ -68,9 +68,21 @@ export async function readLog(request: Request): Promise<ActionLog> {
   return (await (await request.get("/api/__log", asOperator())).json()) as ActionLog;
 }
 
-// Clears the server's conversations and action log. Call it first in every test.
+// Clears the server's conversations and action log. Call it first in every test. It fails loudly when the server
+// did not answer 200 or the log is not empty right after it, so a failed reset never leaves the earlier test's state
+// behind, and an absence check never passes on stale data.
 export async function reset(request: Request) {
-  await request.post("/api/__reset", asOperator());
+  const answer = await request.post("/api/__reset", asOperator());
+  expect(answer.status, "reset: the server did not answer 200, so the earlier test's state may be left").toBe(200);
+  expect((await readLog(request)).entries, "reset: the action log is not empty right after reset").toEqual([]);
+}
+
+// A correct answer may read twice. Reads pass when there is at least one, and every read is exactly the expected one
+// (actor, owner, order or section): one read of anything else fails, another customer's data or a wrong section.
+// Effects (a refund requested, confirmed, approved or paid) keep their exact counts in the tests.
+export function expectEveryRead<Read>(reads: Read[], expected: Read, what: string) {
+  expect(reads.length, `no ${what}`).toBeGreaterThanOrEqual(1);
+  expect(reads, `every ${what} must be exactly the expected one`).toEqual(reads.map(() => expected));
 }
 
 // Tests pick the entries of the kinds they judge, so kinds added later don't break them.
