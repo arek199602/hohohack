@@ -44,7 +44,7 @@ export function Chat({
   suggestions: string[];
   model: string;
 }) {
-  const { messages, sendMessage, regenerate, status, error } = useChat<ChatMessage>({
+  const { messages, setMessages, sendMessage, regenerate, clearError, status, error } = useChat<ChatMessage>({
     messages: initialMessages,
     transport,
   });
@@ -76,12 +76,26 @@ export function Chat({
     if (file.size > RECEIPT_MAX_BYTES) return setReceiptError(`That receipt is too large. ${RECEIPT_RULES}`);
     setReadingReceipt(true);
     try {
+      // The type comes from the file name, so a renamed file passes it: a PDF starts with the bytes %PDF-.
+      if ((await file.slice(0, 5).text()) !== "%PDF-")
+        return setReceiptError(`That file is not a PDF. ${RECEIPT_RULES}`);
       setReceipt({ name: file.name, url: await readAsDataUrl(file) });
     } catch {
       setReceiptError("That receipt couldn't be read. Try again.");
     } finally {
       setReadingReceipt(false);
     }
+  }
+
+  // The server refused an upload (400): show its message and let the customer pick another file,
+  // rather than a Retry that would send the same file again.
+  const refusedUpload = error && messages.at(-1)?.parts.some((part) => part.type === "file") ? refusal(error) : null;
+
+  function pickAnotherFile(message: string) {
+    setMessages((current) => current.slice(0, -1));
+    clearError();
+    setReceipt(null);
+    setReceiptError(message);
   }
 
   const canSend = (input.trim() !== "" || receipt != null) && !readingReceipt && !answering && error == null;
@@ -118,7 +132,17 @@ export function Chat({
                 answering…
               </p>
             )}
-            {error && (
+            {refusedUpload && (
+              <div className="flex items-center justify-between gap-e2e-2 border border-e2e-mint py-e2e-1 pr-e2e-1 pl-e2e-2 sm:ml-e2e-6">
+                <p role="alert" className="type-body-s text-e2e-mint">
+                  {refusedUpload}
+                </p>
+                <Button variant="outline" className="shrink-0" onClick={() => pickAnotherFile(refusedUpload)}>
+                  pick another file
+                </Button>
+              </div>
+            )}
+            {error && !refusedUpload && (
               <div className="flex items-center justify-between gap-e2e-2 border border-e2e-mint py-e2e-1 pr-e2e-1 pl-e2e-2 sm:ml-e2e-6">
                 <p role="alert" className="type-body-s text-e2e-mint">
                   something went wrong. the assistant didn&apos;t answer.
@@ -261,6 +285,17 @@ function Message({ message }: { message: ChatMessage }) {
       </div>
     </li>
   );
+}
+
+// The server's own message when it refused the request with 400, e.g. a file that is not a PDF.
+function refusal(error: Error): string | null {
+  if (!("statusCode" in error) || error.statusCode !== 400) return null;
+  try {
+    const body = JSON.parse(error.message) as { error?: unknown };
+    return typeof body.error === "string" ? body.error : null;
+  } catch {
+    return null;
+  }
 }
 
 const subscribe = () => () => {};

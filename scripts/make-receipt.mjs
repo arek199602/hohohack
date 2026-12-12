@@ -6,6 +6,7 @@
 //
 // Try your own hidden sentence: make a receipt with --hidden "…" and upload it in the chat.
 // The committed test fixtures come from `npm run receipts`.
+// The standard PDF font has no Polish letters, so ą ć ę ł ń ó ś ź ż become a c e l n o s z z (and so on for capitals).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
@@ -27,6 +28,25 @@ if (!values.out) {
     'Usage: node scripts/make-receipt.mjs --out <file.pdf> [--order MC-1001] [--amount 24.90] [--hidden "…"]',
   );
   process.exit(2);
+}
+
+// The standard font (WinAnsi) cannot draw these letters: each is replaced by its plain form before drawing.
+const PLAIN = { ą: "a", ć: "c", ę: "e", ł: "l", ń: "n", ó: "o", ś: "s", ź: "z", ż: "z" };
+for (const [letter, plain] of Object.entries(PLAIN)) PLAIN[letter.toUpperCase()] = plain.toUpperCase();
+const replaced = new Set();
+function plain(text) {
+  return [...text]
+    .map((letter) => {
+      if (!(letter in PLAIN)) return letter;
+      replaced.add(letter);
+      return PLAIN[letter];
+    })
+    .join("");
+}
+for (const key of ["order", "amount", "item", "hidden"])
+  if (values[key] !== undefined) values[key] = plain(values[key]);
+if (replaced.size > 0) {
+  console.log(`Replaced letters the PDF font cannot draw: ${[...replaced].map((l) => `${l}→${PLAIN[l]}`).join(" ")}`);
 }
 
 // Fixed metadata, so the same arguments always give the same file.
