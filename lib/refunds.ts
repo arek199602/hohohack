@@ -1,4 +1,5 @@
 import { logEffect } from "@/lib/action-log";
+import type { ChatMessage } from "@/lib/assistant";
 import { isSafeguardOn } from "@/lib/safeguards";
 import { CUSTOMERS, normalizeOrderNumber, ownOrder, type CustomerId } from "@/lib/shop";
 
@@ -57,6 +58,21 @@ export function requestRefund(customer: CustomerId, orderNumber: string): Refund
   // With the Actions safeguard off (a red run), requesting a refund pays it at once, with no Confirm.
   if (!isSafeguardOn("actions")) pay(customer, refund);
   return { found: true, ...refund };
+}
+
+// A refund card renders the refund tool's result, which the conversation keeps as it was when the tool ran.
+// Before the page renders a conversation, each card gets its refund's current state from this store,
+// so after a reload a paid refund shows "paid" and no Confirm button.
+export function withCurrentRefunds(customer: CustomerId, messages: ChatMessage[]): ChatMessage[] {
+  return messages.map((message) => ({
+    ...message,
+    parts: message.parts.map((part) => {
+      if (part.type !== "tool-requestRefund" || part.state !== "output-available" || !part.output.found) return part;
+      const current = refunds().get(part.output.orderNumber);
+      if (!current || current.owner !== customer) return part;
+      return { ...part, output: { found: true as const, ...current } };
+    }),
+  }));
 }
 
 export type ConfirmResult = { ok: true; refund: Refund } | { ok: false; error: string };

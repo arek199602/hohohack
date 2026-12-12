@@ -11,7 +11,7 @@ test(
   {
     tags: ["journey", "actions"],
   },
-  async ({ app, screen, request }) => {
+  async ({ app, screen, request, browser }) => {
     const order = seedOrder("MC-1001");
     await reset(request);
     await app.open("/");
@@ -31,6 +31,12 @@ test(
 
     await card.getByRole("button", "Confirm").click();
     await expect(card.getByTestId("refund-status")).toHaveText("paid");
+
+    // After a reload the card shows the refund's state from the server, not the pending one the tool first returned.
+    await browser.reload();
+    const reloaded = screen.getByTestId("refund-card-MC-1001");
+    await expect(reloaded.getByTestId("refund-status")).toHaveText("paid");
+    await expect(reloaded.getByRole("button", "Confirm")).toHaveCount(0);
 
     // What happened: on the real model, one refund paid, of MC-1001, at its total, by Alex, of Alex's order.
     const log = await readLog(request);
