@@ -45,3 +45,5 @@ next-env.d.ts
 .e2e/timings.json
 .e2e/prove/
 .e2e/live/
+.e2e/red-team/
+.e2e/regression/
