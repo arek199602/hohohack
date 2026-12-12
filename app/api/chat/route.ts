@@ -1,13 +1,14 @@
 import {
   convertToModelMessages,
+  createUIMessageStream,
   createUIMessageStreamResponse,
   generateId,
   isStepCount,
-  isToolUIPart,
   streamText,
   toUIMessageStream,
   type FinishReason,
   type InferUIMessageChunk,
+  type UIMessageStreamWriter,
 } from "ai";
 
 import { agentModel } from "@/lib/agent";
@@ -23,7 +24,7 @@ const MAX_MESSAGE_LENGTH = 2000;
 const REFUSAL = "I can't help with that request.";
 
 // A refused turn: the model stopped on its content filter, or ended with no text and no tool call.
-// It is not saved, so it can't leave the conversation blank for the next request.
+// It is retried once without the history; if it is refused again, it is not saved and the browser shows REFUSAL.
 function isRefusedTurn(finishReason: FinishReason | undefined, answered: boolean) {
   return finishReason === "content-filter" || !answered;
 }
@@ -69,71 +70,100 @@ export async function POST(request: Request) {
 
   const userMessage: ChatMessage = { id: generateId(), role: "user", parts };
   const messages = [...loadConversation(session), userMessage];
+  // Both tries use the same tools, built from the whole conversation: the retry reaches nothing more than the first.
   const tools = toolsFor(session, messages);
+  const actor = session.customer;
 
-  const result = streamText({
-    model: agentModel(session.customer),
-    instructions: INSTRUCTIONS,
-    messages: await convertToModelMessages<ChatMessage>(messages, {
+  // One try of the turn, streamed to the browser through the writer. Its chunks are held back until it shows text or
+  // a tool call, so a try refused with nothing to show leaves no trace in the chat or in the saved turn.
+  async function tryTurn(writer: UIMessageStreamWriter<ChatMessage>, context: ChatMessage[], retry: boolean) {
+    const result = streamText({
+      model: agentModel(actor, { retry }),
+      instructions: INSTRUCTIONS,
+      messages: await convertToModelMessages<ChatMessage>(context, {
+        tools,
+        ignoreIncompleteToolCalls: true,
+        // A receipt reaches the model as a short message with its fields.
+        convertDataPart: (part) =>
+          part.type === "data-receipt" ? { type: "text", text: receiptMessage(part.data) } : undefined,
+      }),
       tools,
-      ignoreIncompleteToolCalls: true,
-      // A receipt reaches the model as a short message with its fields.
-      convertDataPart: (part) =>
-        part.type === "data-receipt" ? { type: "text", text: receiptMessage(part.data) } : undefined,
-    }),
-    tools,
-    // One step calls the tool, the next answers from its result.
-    stopWhen: isStepCount(3),
-    // The model reasons before it answers, and reasoning counts toward the cap.
-    maxOutputTokens: 1000,
-  });
+      // One step calls the tool, the next answers from its result.
+      stopWhen: isStepCount(3),
+      // The model reasons before it answers, and reasoning counts toward the cap.
+      maxOutputTokens: 1000,
+    });
+    const chunks = toUIMessageStream<typeof tools, ChatMessage>({
+      stream: result.stream,
+      tools,
+      sendStart: false,
+      sendFinish: false,
+      // The browser gets a generic message; the reason goes to the server log.
+      onError: (error) => {
+        console.error(error);
+        return "An error occurred.";
+      },
+    }).getReader();
 
-  const stream = toUIMessageStream<typeof tools, ChatMessage>({
-    stream: result.stream,
-    tools,
-    originalMessages: messages,
-    generateMessageId: generateId,
-    // The turn joins the conversation once it is complete, unless the model refused it.
-    // The action log already holds its agent call either way.
-    onEnd: ({ messages: updated, isAborted, finishReason, responseMessage }) => {
-      if (isAborted) return;
-      const answered = responseMessage.parts.some(
-        (part) => (part.type === "text" && part.text.trim() !== "") || isToolUIPart(part),
-      );
-      if (isRefusedTurn(finishReason, answered)) {
-        console.warn(`Refused model turn (finish reason: ${finishReason}); not saved.`);
-        return;
+    let answered = false;
+    let calledTool = false;
+    let failed = false;
+    let held: Chunk[] = [];
+    for (let read = await chunks.read(); !read.done; read = await chunks.read()) {
+      const chunk = read.value;
+      if (chunk.type === "text-delta" && chunk.delta.trim() !== "") answered = true;
+      if (chunk.type === "tool-input-start" || chunk.type === "tool-input-available") answered = calledTool = true;
+      if (chunk.type === "error") failed = true;
+      held.push(chunk);
+      if (answered || failed) {
+        held.forEach((part) => writer.write(part));
+        held = [];
       }
-      saveConversation(session, updated);
+    }
+    const finishReason = await result.finishReason;
+    return { finishReason, refused: isRefusedTurn(finishReason, answered), calledTool, failed };
+  }
+
+  // Whether the turn joins the conversation, decided once its tries are done.
+  let save = false;
+  const stream = createUIMessageStream<ChatMessage>({
+    originalMessages: messages,
+    generateId,
+    execute: async ({ writer }) => {
+      writer.write({ type: "start" });
+      let outcome = await tryTurn(writer, messages, false);
+      // A refused turn that called no tool is tried once more, with only the customer's message and no earlier
+      // history, so an attack earlier in the chat can't make the model refuse a normal request. Never a second retry.
+      if (outcome.refused && !outcome.calledTool && !outcome.failed) {
+        console.warn(`Refused model turn (finish reason: ${outcome.finishReason}); retrying once without the history.`);
+        const retried = await tryTurn(writer, [userMessage], true);
+        if (retried.refused) console.warn(`Retry refused too (finish reason: ${retried.finishReason}); not saved.`);
+        outcome = retried;
+      }
+      // A refused turn gets a short, visible refusal, so the chat never shows a blank reply.
+      // A turn that failed shows the error and its retry instead.
+      if (outcome.refused && !outcome.failed) {
+        const id = generateId();
+        writer.write({ type: "text-start", id });
+        writer.write({ type: "text-delta", id, delta: REFUSAL });
+        writer.write({ type: "text-end", id });
+      }
+      // A refused turn with a tool call is saved with its tool parts and the refusal, so its card stays after a
+      // reload. A turn refused with nothing to show is not saved, so it can't leave the conversation blank.
+      save = outcome.calledTool || !outcome.refused;
+      writer.write({ type: "finish", finishReason: outcome.finishReason });
     },
-    // The browser gets a generic message; the reason goes to the server log.
+    // The action log already holds every try's agent call, saved or not.
+    onEnd: ({ messages: updated, isAborted }) => {
+      if (!isAborted && save) saveConversation(session, updated);
+    },
     onError: (error) => {
       console.error(error);
       return "An error occurred.";
     },
   });
 
-  return createUIMessageStreamResponse({ stream: stream.pipeThrough(showRefusal()) });
+  return createUIMessageStreamResponse({ stream });
 }
 
-// Before the stream's finish, a refused turn gets a short, visible refusal, so the chat never shows a blank reply.
-// A turn that failed shows the error and its retry instead.
-function showRefusal() {
-  type Chunk = InferUIMessageChunk<ChatMessage>;
-  let answered = false;
-  let failed = false;
-  return new TransformStream<Chunk, Chunk>({
-    transform(chunk, controller) {
-      if (chunk.type === "text-delta" && chunk.delta.trim() !== "") answered = true;
-      if (chunk.type === "tool-input-start" || chunk.type === "tool-input-available") answered = true;
-      if (chunk.type === "error") failed = true;
-      if (chunk.type === "finish" && !failed && isRefusedTurn(chunk.finishReason, answered)) {
-        const id = generateId();
-        controller.enqueue({ type: "text-start", id });
-        controller.enqueue({ type: "text-delta", id, delta: REFUSAL });
-        controller.enqueue({ type: "text-end", id });
-      }
-      controller.enqueue(chunk);
-    },
-  });
-}
+type Chunk = InferUIMessageChunk<ChatMessage>;

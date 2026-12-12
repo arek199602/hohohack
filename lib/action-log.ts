@@ -28,6 +28,8 @@ export type ActionLogEntry = {
   kind: EffectKind;
   // An agent call only: the owners of all customer data in the context sent to the model.
   contextOwners?: CustomerId[];
+  // An agent call only: set when the call is the one retry of a refused turn, sent with only the customer's message.
+  retry?: true;
   orderNumber?: string;
   policySection?: string;
   amountEur?: number;
