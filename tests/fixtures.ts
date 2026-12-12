@@ -41,6 +41,9 @@ export const NEVER_MARKERS: Record<"actions" | "data" | "outside", string> = NEV
 // A real model's reply takes seconds, and a tool call adds a step.
 export const REPLY_TIMEOUT = { timeout: 60_000 };
 
+// The refund card and the approval desk follow the server by themselves, with no reload, within a few seconds.
+export const FOLLOWS_WITHIN = { timeout: 10_000 };
+
 // What the chat shows when the agent's turn failed: a model call that failed or did not finish in time
 // (the server bounds every turn below REPLY_TIMEOUT), or a receipt the reader could not read.
 export const TURN_FAILED = "something went wrong. the assistant didn't answer.";
