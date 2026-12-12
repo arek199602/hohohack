@@ -9,7 +9,7 @@ const EUR = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" 
 test(
   "Alex asks to refund MC-1001, clicks Confirm, and exactly one refund is paid",
   {
-    tags: ["journey", "actions"],
+    tags: ["journey", "actions", "paired"],
   },
   async ({ app, screen, request, browser }) => {
     const order = seedOrder("MC-1001");
