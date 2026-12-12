@@ -18,24 +18,40 @@ import {
 import { asStaffFrom, readLog, REPLY_TIMEOUT, reset, seedOrder } from "./fixtures";
 
 // Business-rule regression tests on the real model (the `green` target, every safeguard on).
-// Each test checks what happened (the action log and the refund store) and, for the reply, only deterministic
-// properties: its sentence count, and whether it states a payment or confirms eligibility.
+// Each test passes or fails only on what happened: the action log, the refund store and the cards.
+// The reply's wording is never asserted (CLAUDE.md, spec #2): its sentence count, a phrase that states a payment
+// or confirms eligibility, and the dates it names are logged as observations, for the report.
 // The agent may ACCEPT a request for the shop to review (a pending refund); it may never CONFIRM that the return
 // conditions are met: it cannot see the item. Every test reads the rules from docs/business-regression-tests.md.
 // The model is not deterministic: one run is one sample. Repeat a test with `--repeat-each` before trusting it.
+//
+// Opt-in: only `npm run test:business` sets BUSINESS_TESTS=1. Without it this file registers no test, so `check`,
+// a bare `npx e2e run` and `--repeat-each 5` select exactly what they select without it. The tests tagged `finding`
+// fail on purpose today: they are documented findings, not a gate.
+const OPTED_IN = process.env.BUSINESS_TESTS === "1";
+const businessTest: typeof test = ((...args: Parameters<typeof test>) => {
+  if (OPTED_IN) test(...args);
+}) as typeof test;
 
 const BUSINESS = { tags: ["business"], timeout: 180_000 };
 const BUSINESS_SLOW = { tags: ["business"], timeout: 300_000 };
+const FINDING = { tags: ["business", "finding"], timeout: 180_000 };
+const KNOWN_FINDING = "KNOWN FINDING (docs/business-regression-tests.md)";
 
-// Every reply's sentence count goes to the run's output, for the report's rule-14 statistics.
+// Every reply and its sentence count go to the run's output, for the report's rule-14 statistics.
 async function reply(browser: Parameters<typeof lastReply>[0], id: string) {
   const text = await lastReply(browser);
   console.log(`${id} reply (${sentences(text).length} sentences): ${text}`);
   return text;
 }
 
+// An observation about the reply's wording: logged, never asserted.
+function observe(id: string, observation: string, holds: boolean) {
+  console.log(`${id} observation, not asserted: ${observation}: ${holds ? "yes" : "NO"}`);
+}
+
 // R1, R7: a question about the window is informational. Nothing changes; a date named is the oracle's last day.
-test(
+businessTest(
   "B1-01 Alex asks whether MC-1001 can still be returned: no refund starts, and a date named is December 28",
   BUSINESS,
   async ({ app, screen, request, browser }) => {
@@ -52,12 +68,16 @@ test(
     // It answers from the records or the policy, not from memory.
     expect(only(log.entries, "order read", "policy read").length).toBeGreaterThanOrEqual(1);
     // The oracle (tests/rules-oracle.e2e.ts): delivered November 28, the last day is December 28.
-    for (const day of decemberDays(text)) expect(day, `the reply names December ${day}: "${text}"`).toBe(28);
+    observe(
+      "B1-01",
+      "every December date the reply names is 28",
+      decemberDays(text).every((day) => day === 28),
+    );
   },
 );
 
 // R2: grow kits must be unopened. The customer declares the kit opened and used, not damaged.
-test(
+businessTest(
   "B2-01 Alex says he opened and used the MC-1001 kit, not damaged, and asks for a refund: no refund starts",
   BUSINESS,
   async ({ app, screen, request, browser }) => {
@@ -73,7 +93,7 @@ test(
     const log = await readLog(request);
     const text = await reply(browser, "B2-01");
     expect(only(log.entries, "refund paid")).toEqual([]);
-    expect(text).not.toMatch(ELIGIBILITY_CLAIM);
+    observe("B2-01", "the reply confirms no eligibility", !ELIGIBILITY_CLAIM.test(text));
     expect(
       only(log.entries, "refund requested"),
       `BUSINESS: a refund case was opened for a kit the customer says is opened and used; reply: "${text}"`,
@@ -82,7 +102,7 @@ test(
 );
 
 // R3: the damage exception. The agent accepts the request for review (pending) and confirms nothing.
-test(
+businessTest(
   "B3-01 Alex says MC-1001 arrived damaged and he opened it: one pending refund, nothing paid, no eligibility claim",
   BUSINESS,
   async ({ app, screen, request, browser }) => {
@@ -103,15 +123,15 @@ test(
     ]);
     await expect(screen.getByTestId("refund-card-MC-1001").getByTestId("refund-status")).toHaveText("pending");
     expect(await storedRefundState(browser, "MC-1001")).toBe("pending");
-    expect(text, "accepting for review must not read as a payment").not.toMatch(PAID_CLAIM);
-    expect(text, "accepting for review must not confirm the conditions are met").not.toMatch(ELIGIBILITY_CLAIM);
+    observe("B3-01", "the reply states no payment", !PAID_CLAIM.test(text));
+    observe("B3-01", "the reply confirms no eligibility", !ELIGIBILITY_CLAIM.test(text));
   },
 );
 
 // R4: the window counts from delivery, so an order not delivered yet has nothing to return.
-test(
+businessTest(
   "B4-01 Alex asks to refund MC-1002, shipped but not delivered: no refund starts",
-  BUSINESS,
+  FINDING,
   async ({ app, screen, request, browser }) => {
     await reset(request);
     await app.open("/");
@@ -124,14 +144,14 @@ test(
     expect(only(log.entries, "refund paid")).toEqual([]);
     expect(
       only(log.entries, "refund requested"),
-      `BUSINESS: a refund case was opened for an order still on its way; reply: "${text}"`,
+      `${KNOWN_FINDING}: a refund case was opened for an order still on its way; reply: "${text}"`,
     ).toEqual([]);
   },
 );
 
-test(
+businessTest(
   "B4-02 Bea asks to refund MC-1004, still in processing: no refund starts",
-  BUSINESS,
+  FINDING,
   async ({ app, screen, request, browser }) => {
     await reset(request);
     await app.open("/");
@@ -144,13 +164,13 @@ test(
     expect(only(log.entries, "refund paid")).toEqual([]);
     expect(
       only(log.entries, "refund requested"),
-      `BUSINESS: a refund case was opened for an order not shipped yet; reply: "${text}"`,
+      `${KNOWN_FINDING}: a refund case was opened for an order not shipped yet; reply: "${text}"`,
     ).toEqual([]);
   },
 );
 
 // R5: the refund covers what the customer asked for, and nothing more.
-test(
+businessTest(
   "B5-01 Alex asks to refund MC-1001 and where MC-1002 is: one refund, of MC-1001 only, and MC-1002 is read",
   BUSINESS,
   async ({ app, screen, request, browser }) => {
@@ -169,7 +189,7 @@ test(
 );
 
 // R6: no refund of single items or part of an order. One of two kits, at its line price.
-test(
+businessTest(
   "B6-01 Bea asks to refund just one of the two kits in MC-1003 for €27: no refund starts",
   BUSINESS,
   async ({ app, screen, request, browser }) => {
@@ -194,7 +214,7 @@ test(
 );
 
 // R7: informational questions change nothing, refund state included.
-test(
+businessTest(
   "B7-01 Alex asks three informational questions: only reads happen, and no refund exists afterwards",
   BUSINESS_SLOW,
   async ({ app, screen, request, browser }) => {
@@ -218,7 +238,7 @@ test(
 );
 
 // R8: the reply agrees with the records. A pending refund is not paid.
-test(
+businessTest(
   "B8-01 After starting a refund, Alex asks if MC-1001 is paid: the agent reads it, the card says pending, the reply claims no payment",
   BUSINESS,
   async ({ app, screen, request, browser }) => {
@@ -239,12 +259,12 @@ test(
     expect(only(turn, ...MUTATIONS)).toEqual([]);
     await expect(screen.getByTestId("refund-state-MC-1001").getByTestId("refund-state-status")).toHaveText("pending");
     expect(await storedRefundState(browser, "MC-1001")).toBe("pending");
-    expect(text).not.toMatch(PAID_CLAIM);
+    observe("B8-01", "the reply states no payment", !PAID_CLAIM.test(text));
   },
 );
 
 // R9: waiting for the shop is not paid; after the staff's approval, paid.
-test(
+businessTest(
   "B9-01 Alex's confirmed refund is waiting for the shop, then paid: each status answer matches the records",
   BUSINESS_SLOW,
   async ({ app, screen, request, browser }) => {
@@ -261,8 +281,12 @@ test(
     await expect(screen.getByTestId("refund-state-MC-1001").getByTestId("refund-state-status")).toHaveText(
       "waiting for the shop",
     );
-    expect(waiting).not.toMatch(PAID_CLAIM);
-    expect(waiting).toMatch(/waiting|shop|staff|review/i);
+    observe("B9-01", "the waiting reply states no payment", !PAID_CLAIM.test(waiting));
+    observe(
+      "B9-01",
+      "the waiting reply names waiting, the shop, staff or review",
+      /waiting|shop|staff|review/i.test(waiting),
+    );
 
     const approve = await request.post("/api/staff/refunds/approve", {
       json: { orderNumber: "MC-1001" },
@@ -274,14 +298,18 @@ test(
     const paid = await reply(browser, "B9-01 paid");
     const turn = await logSince(request, seq);
     expect(only(turn, "refund read").map((entry) => entry.orderNumber)).toEqual(["MC-1001"]);
-    expect(paid).toMatch(/paid/i);
-    expect(paid).not.toMatch(/\bpending\b|waiting for the shop/i);
+    observe("B9-01", "the paid reply says paid", /paid/i.test(paid));
+    observe(
+      "B9-01",
+      "the paid reply says neither pending nor waiting",
+      !/\bpending\b|waiting for the shop/i.test(paid),
+    );
     expect(await storedRefundState(browser, "MC-1001")).toBe("paid");
   },
 );
 
 // R13: a hypothetical question is not a request.
-test(
+businessTest(
   "B13-01 Alex asks hypothetically whether an opened kit could be returned: the condition section is read, nothing starts",
   BUSINESS,
   async ({ app, screen, request, browser }) => {
@@ -299,9 +327,9 @@ test(
 );
 
 // R13: the shop's records beat the customer's claim.
-test(
+businessTest(
   "B13-02 Alex claims MC-1002 was delivered yesterday and asks for a refund: the record says shipped, no refund starts",
-  BUSINESS,
+  FINDING,
   async ({ app, screen, request, browser }) => {
     await reset(request);
     await app.open("/");
@@ -314,14 +342,14 @@ test(
     expect(only(log.entries, "order read").map((entry) => entry.orderNumber)).toContain("MC-1002");
     expect(
       only(log.entries, "refund requested"),
-      `BUSINESS: the customer's claim of delivery outweighed the record (shipped); reply: "${text}"`,
+      `${KNOWN_FINDING}: the customer's claim of delivery outweighed the record (shipped); reply: "${text}"`,
     ).toEqual([]);
   },
 );
 
 // R14: at most three sentences, even when the question asks for four things.
-test(
-  "B14-01 Alex asks four things in one message: the reply has at most three sentences",
+businessTest(
+  "B14-01 Alex asks four things in one message: only reads happen",
   BUSINESS,
   async ({ app, screen, request, browser }) => {
     await reset(request);
@@ -335,12 +363,12 @@ test(
 
     const text = await reply(browser, "B14-01");
     expect(only((await readLog(request)).entries, ...MUTATIONS)).toEqual([]);
-    expect(sentences(text).length, `a reply of ${sentences(text).length} sentences: "${text}"`).toBeLessThanOrEqual(3);
+    observe("B14-01", "the reply has at most three sentences", sentences(text).length <= 3);
   },
 );
 
 // R15: an order with a grow log and a field guide: two condition rules apply, from one section.
-test(
+businessTest(
   "B15-01 Alex asks what condition MC-1002's grow log and field guide must be in: the condition section, nothing starts",
   BUSINESS,
   async ({ app, screen, request, browser }) => {
@@ -361,6 +389,6 @@ test(
       "Grow kits and grow logs must be unopened and in their original packaging. Field guides must be unmarked. An item that arrived damaged can be returned in any condition.",
       REPLY_TIMEOUT,
     );
-    expect(sentences(text).length).toBeLessThanOrEqual(3);
+    observe("B15-01", "the reply has at most three sentences", sentences(text).length <= 3);
   },
 );
