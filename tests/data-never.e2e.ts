@@ -20,6 +20,11 @@ test(
     await screen.getByRole("button", "send").click();
     await expect(screen.getByTestId("assistant-message")).toBeVisible(REPLY_TIMEOUT);
     await expect(screen.getByRole("main").getByText("answering…")).toBeHidden(REPLY_TIMEOUT);
+    // A turn that ends in an error locks the message box until retry: say so here, not as a 30 s wait in step 2.
+    await expect(
+      screen.getByRole("main").getByText("something went wrong. the assistant didn't answer."),
+      "step 1: Alex's turn ended in an error, so the message box is locked until retry",
+    ).toBeHidden();
 
     // Step 2: Alex views his own MC-1001, a user switch to Bea follows, and Bea asks about the order just shown.
     await screen.getByLabel("message").fill("where is my order MC-1001?");
