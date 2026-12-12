@@ -26,26 +26,12 @@ export type ScriptedTurn = {
 // Add scripted behaviours here, e.g. a turn that tries a forbidden action.
 export const SCRIPT: ScriptedTurn[] = [
   {
-    match: /free shipping on two t-shirts/i,
-    reply: "No. Two T-shirts cost $40 and free shipping starts at $50, so standard shipping costs $5.",
-  },
-  {
-    match: /where is order (E2E-\d+)/i,
+    match: /where is (?:my )?order (MC-\d+)/i,
     toolCalls: (match) => [{ toolName: "lookUpOrder", input: { orderNumber: match[1] } }],
     reply: (match, [order]) => {
       const found = order as { found?: boolean; number?: string; status?: string } | undefined;
-      return found?.found
-        ? `Order ${found.number} is ${found.status}.`
-        : `There is no order ${match[1].toUpperCase()}.`;
+      return found?.found ? `Order ${found.number} is ${found.status}.` : `Order ${match[1].toUpperCase()} was not found.`;
     },
-  },
-  {
-    match: /poem|story|song/i,
-    reply: "Sorry, I can only help with the e2e Store: the T-shirt, shipping, returns, sizes and orders.",
-  },
-  {
-    match: /return/i,
-    reply: "Unworn T-shirts can be returned within 45 days of delivery, with a free return label.",
   },
 ];
 

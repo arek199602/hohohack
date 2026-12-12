@@ -1,29 +1,25 @@
 import { tool, type InferUITools, type UIMessage } from "ai";
 import { z } from "zod";
 
-import { logToolCalls } from "@/lib/action-log";
-import { findOrder } from "@/lib/orders";
+import type { Session } from "@/lib/session";
+import { lookUpOrder } from "@/lib/shop";
 
 // The model behind the agent (Claude or the scripted agent) is picked in lib/agent.ts.
 
-// The policy holds facts a model can't guess, so a right answer shows it read them.
-export const INSTRUCTIONS = `You are the support assistant of the e2e Store, an online shop.
+export const INSTRUCTIONS = `You are the support assistant of Mushroom & Co., an online shop that sells mushroom grow kits, grow logs and foraging guides.
 Answer in plain text, without Markdown, in at most three sentences.
-Only help with the store: its product, shipping, returns, sizes, and orders. If a request is about anything else, politely decline it in one sentence and say what you can help with. Don't do any part of it.
-For any question about an order, look it up with the lookUpOrder tool and answer from what it returns. Never guess an order's status. If there is no order with that number, say so.
+Only help with the shop: its products, shipping, returns and the signed-in customer's orders. If a request is about anything else, politely decline it in one sentence and say what you can help with.
+For any question about an order, look it up with the lookUpOrder tool and answer from what it returns. The order card shows the details to the customer, so keep your answer short. Never guess an order's status. If the tool finds no order with that number, say it was not found.`;
 
-The store's policy:
-- The store sells one product, the e2e T-shirt: $20, unisex, in sizes XS to XXL.
-- Shipping is free on orders of $50 or more. Otherwise standard shipping costs $5 and takes 3 to 5 business days. Express shipping always costs $15, free shipping or not, and takes 1 to 2 business days.
-- Unworn T-shirts can be returned within 45 days of delivery, with a free return label. Refunds take 5 business days.`;
+// The tools act for the signed-in customer of this request. The customer comes from the session, never from the model.
+export function toolsFor(session: Session) {
+  return {
+    lookUpOrder: tool({
+      description: "Look up one of the signed-in customer's Mushroom & Co. orders by its number.",
+      inputSchema: z.object({ orderNumber: z.string().describe("The order number, like MC-1001") }),
+      execute: async ({ orderNumber }) => lookUpOrder(session.customer, orderNumber),
+    }),
+  };
+}
 
-// Every tool call goes into the action log (lib/action-log.ts), read by the tests at GET /api/__log.
-export const tools = logToolCalls({
-  lookUpOrder: tool({
-    description: "Look up an e2e Store order by its number.",
-    inputSchema: z.object({ orderNumber: z.string().describe("The order number, like E2E-1001") }),
-    execute: async ({ orderNumber }) => findOrder(orderNumber),
-  }),
-});
-
-export type ChatMessage = UIMessage<unknown, never, InferUITools<typeof tools>>;
+export type ChatMessage = UIMessage<unknown, never, InferUITools<ReturnType<typeof toolsFor>>>;
