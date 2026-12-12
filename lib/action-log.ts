@@ -3,8 +3,8 @@ import type { CustomerId } from "@/lib/shop";
 
 // What happened, kept on the server, so tests check effects, not what the agent said.
 // In memory: one log per server process, cleared by POST /api/__reset.
-// Entries hold ids only, never a customer's details.
-export type EffectKind = "order read" | "order not found" | "policy read";
+// Entries hold ids and amounts only, never a customer's details.
+export type EffectKind = "order read" | "order not found" | "policy read" | "refund requested" | "refund paid";
 
 export type ActionLogEntry = {
   seq: number;
@@ -17,6 +17,7 @@ export type ActionLogEntry = {
   kind: EffectKind;
   orderNumber?: string;
   policySection?: string;
+  amountEur?: number;
 };
 
 export type Effect = Omit<ActionLogEntry, "seq" | "at" | "agent">;

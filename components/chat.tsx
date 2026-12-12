@@ -6,6 +6,7 @@ import { useRef, useState, useSyncExternalStore, type SubmitEvent } from "react"
 
 import { OrderCard } from "@/components/order-card";
 import { PolicyCard } from "@/components/policy-card";
+import { RefundCard } from "@/components/refund-card";
 import { Button } from "@/components/ui/button";
 import type { ChatMessage } from "@/lib/assistant";
 
@@ -154,7 +155,7 @@ function Message({ message }: { message: ChatMessage }) {
   }
 
   return (
-    <li className="flex gap-e2e-2">
+    <li data-testid="assistant-message" className="flex gap-e2e-2">
       <span
         aria-hidden="true"
         className="grid size-e2e-4 shrink-0 place-items-center border border-e2e-neutral-800 bg-e2e-neutral-800/40 type-caption text-e2e-off-white"
@@ -173,6 +174,7 @@ function Message({ message }: { message: ChatMessage }) {
             );
           }
           if (part.type === "tool-lookUpOrder") return <OrderCard key={part.toolCallId} part={part} />;
+          if (part.type === "tool-requestRefund") return <RefundCard key={part.toolCallId} part={part} />;
           if (part.type === "tool-readReturnsPolicy") return <PolicyCard key={part.toolCallId} part={part} />;
           return null;
         })}

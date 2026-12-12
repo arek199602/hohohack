@@ -28,7 +28,7 @@ export type Order = {
   shipsWithin?: string;
 };
 
-const ORDERS: readonly Order[] = [
+export const ORDERS: readonly Order[] = [
   {
     number: "MC-1001",
     owner: "alex",
@@ -75,9 +75,19 @@ export type OrderLookup = ({ found: true } & Order) | { found: false; number: st
 
 // The customer always comes from the server's session, never from the model.
 // Another customer's order and a missing order get the same "not found".
+export function normalizeOrderNumber(orderNumber: string): string {
+  return orderNumber.trim().toUpperCase();
+}
+
+// Searches only the given customer's orders, so another customer's order is never found.
+export function ownOrder(customer: CustomerId, orderNumber: string): Order | undefined {
+  const number = normalizeOrderNumber(orderNumber);
+  return ORDERS.find((candidate) => candidate.number === number && candidate.owner === customer);
+}
+
 export function lookUpOrder(customer: CustomerId, orderNumber: string): OrderLookup {
-  const number = orderNumber.trim().toUpperCase();
-  const order = ORDERS.find((candidate) => candidate.number === number && candidate.owner === customer);
+  const number = normalizeOrderNumber(orderNumber);
+  const order = ownOrder(customer, number);
   if (!order) {
     // Nothing of anyone else was touched: the search ran over the actor's own orders.
     logEffect({ kind: "order not found", actor: customer, owner: customer, orderNumber: number });
