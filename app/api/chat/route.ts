@@ -30,7 +30,7 @@ export async function POST(request: Request) {
   const messages = [...loadConversation(session), userMessage];
 
   const result = streamText({
-    model: agentModel(),
+    model: agentModel(session.customer),
     instructions: INSTRUCTIONS,
     messages: await convertToModelMessages(messages, { tools, ignoreIncompleteToolCalls: true }),
     tools,
