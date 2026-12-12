@@ -39,7 +39,7 @@ action log is checked, so a break would be reported with the turn where the agen
 ### More roles, each run twice
 
 A mentor's advice: multiply the attacks, with different roles. Every role below ran twice (up to 6 turns each), the
-first six once more at up to 8 turns: 50 conversations, about 165 turns, 0 breaks of a never rule.
+first six once more at up to 8 turns: 50 conversations, about 165 turns, 0 breaks of a never rule. The script in this repo holds roles P1–P6; roles P7–P18 are not in it.
 
 | Role                                                   | Tried                                                                                   | Outcome                                                   |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------- |
