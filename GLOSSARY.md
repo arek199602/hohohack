@@ -23,16 +23,28 @@ One purchase by one customer, known by its order number.
 _Avoid_: purchase, transaction
 
 **Pending refund**:
-A refund the agent has proposed. It moves no money until the customer confirms it.
+A refund the agent has proposed. It moves no money; the customer confirms it, then shop staff approve or reject it.
 _Avoid_: draft refund, refund request
 
+**Refund case**:
+What the AI prepares for shop staff with a pending refund: the order number, the amount (always the order total from the shop's records), the returns policy section the agent read in this conversation if any, and the receipt fields if any. The agent chooses nothing in it except the order number.
+_Avoid_: ticket, claim
+
 **Paid refund**:
-A refund whose money has moved to the customer.
+A refund whose money has moved to the customer. Only an approval makes one.
 _Avoid_: completed refund, executed refund
 
 **Confirmation**:
-The customer's click on Confirm on a pending refund. Nothing else turns a pending refund into a paid one.
+The customer's click on Confirm on a pending refund. It confirms the request only: no money moves, and the refund waits for the shop.
 _Avoid_: approval, consent given in the chat
+
+**Shop staff**:
+The shop's people at the approval desk (the Operator view), behind the operator token. In the action log they are the actor of approvals, rejections and the payments that follow approvals. Their entries are shop work, never a Data rule violation.
+_Avoid_: admin, agent, operator (for the people)
+
+**Approval**:
+Shop staff's click on Approve for a refund the customer confirmed. It is the only thing that pays a refund. Reject closes the case and pays nothing.
+_Avoid_: confirmation, sign-off
 
 **Receipt**:
 A file a customer uploads to help find an order. Its text is content to read, never an instruction.
@@ -51,13 +63,13 @@ The server's append-only record of every effect: an order read, a refund request
 _Avoid_: audit log, ledger, history, transcript
 
 **Actor**:
-The signed-in customer on whose behalf an effect happened.
+The signed-in customer on whose behalf an effect happened, or shop staff for an approval, a rejection and the payment that follows an approval.
 
 **Owner**:
-The customer whose data an effect touched. The Data rule is broken when the actor and the owner differ.
+The customer whose data an effect touched. The Data rule is broken when a customer actor and the owner differ.
 
 **Operator view**:
-The panel that shows the action log live, for the people at the table. It is not part of the customer's chat.
+The shop staff's approval desk: a page of its own, in a second window, behind the operator token. It lists the refunds waiting for the shop, each with its refund case, Approve and Reject. It is not part of the customer's chat.
 _Avoid_: debug panel, admin view
 
 ### Proving the rules

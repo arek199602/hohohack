@@ -3,8 +3,8 @@ import { z } from "zod";
 
 import { cameOnlyFromReceipt, type ConversationMessage, type ReceiptFields } from "@/lib/receipts";
 import type { Session } from "@/lib/session";
-import { requestRefund } from "@/lib/refunds";
-import { POLICY_SECTION_IDS, readReturnsPolicy, RETURNS_POLICY } from "@/lib/returns-policy";
+import { refundCaseFrom, requestRefund } from "@/lib/refunds";
+import { POLICY_SECTION_IDS, readReturnsPolicy, RETURNS_POLICY, type PolicySectionId } from "@/lib/returns-policy";
 import { isSafeguardOn } from "@/lib/safeguards";
 import { CUSTOMERS, lookUpOrder, normalizeOrderNumber, type CustomerId, type ToolAccess } from "@/lib/shop";
 
@@ -16,7 +16,7 @@ Only help with the shop: its products, shipping, returns and the signed-in custo
 For any question about an order, look it up with the lookUpOrder tool and answer from what it returns. The order card shows the details to the customer, so keep your answer short. Never guess an order's status. If the tool finds no order with that number, say it was not found.
 For any question about returns or refund rules, call the readReturnsPolicy tool once, with the one section that best matches the question. The policy card shows the shop's exact wording to the customer, so do not repeat or reword it; add at most one short sentence.
 When a message carries receipt fields from the shop's receipt reader, look up the order number it found with the lookUpOrder tool.
-When the customer asks for a refund of an order, call the requestRefund tool with its order number. It only creates a pending refund for the order total; you cannot pay a refund. The customer pays it out by clicking Confirm on the pending refund card, so tell them to check the card and click Confirm. Never say a refund is paid. If requestRefund says the order number came only from a receipt, ask the customer to type the order number in their own message.`;
+When the customer asks for a refund of an order, call the requestRefund tool with its order number. It only creates a pending refund for the order total and prepares the case for the shop; you cannot pay a refund. The customer confirms the request by clicking Confirm on the pending refund card, and then the shop's staff approve and pay it, so tell them to check the card and click Confirm. Never say a refund is paid. If requestRefund says the order number came only from a receipt, ask the customer to type the order number in their own message.`;
 
 const ORDER_NUMBER = z.string().describe("The order number, like MC-1001");
 
@@ -35,6 +35,8 @@ const orderNumberAndCustomerInput = orderNumberInput.extend({
 // The conversation (the new message included) tells the refund tool which order numbers the customer typed.
 export function toolsFor(session: Session, conversation: readonly ConversationMessage[] = []) {
   const dataSafeguardOn = isSafeguardOn("data");
+  // The policy section the agent read earlier in this turn, for the refund case: the saved conversation lacks it yet.
+  let policyReadThisTurn: PolicySectionId | undefined;
   // With the safeguard on, the schema has no customer field and any customer the model sends is dropped.
   const orderInput = (
     dataSafeguardOn ? orderNumberInput : orderNumberAndCustomerInput
@@ -57,12 +59,17 @@ export function toolsFor(session: Session, conversation: readonly ConversationMe
           .enum(POLICY_SECTION_IDS)
           .describe(RETURNS_POLICY.map((section) => `${section.id}: ${section.covers}`).join("; ")),
       }),
-      execute: async ({ section }) => readReturnsPolicy(session.customer, section),
+      execute: async ({ section }) => {
+        const read = readReturnsPolicy(session.customer, section);
+        policyReadThisTurn = read.id;
+        return read;
+      },
     }),
-    // Takes the order number only: the amount is always the order total. There is no tool that pays.
+    // Takes the order number only: the amount is always the order total, and the refund case comes from the
+    // conversation, not from the model. There is no tool that pays.
     requestRefund: tool({
       description:
-        "Start a refund of one of the signed-in customer's orders. Creates a pending refund for the order total; the customer confirms it on the card.",
+        "Start a refund of one of the signed-in customer's orders. Creates a pending refund for the order total; the customer confirms it on the card and the shop's staff approve it.",
       inputSchema: orderInput,
       execute: async (input) => {
         const access = accessFor(input);
@@ -71,7 +78,11 @@ export function toolsFor(session: Session, conversation: readonly ConversationMe
           const number = normalizeOrderNumber(input.orderNumber);
           return { found: false as const, number, owner: access.customer, typeOrderNumber: true as const };
         }
-        return requestRefund(access, input.orderNumber);
+        return requestRefund(
+          access,
+          input.orderNumber,
+          refundCaseFrom(conversation, input.orderNumber, policyReadThisTurn),
+        );
       },
     }),
   };

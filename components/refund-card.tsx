@@ -4,15 +4,17 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { ChatMessage } from "@/lib/assistant";
+import type { Refund, RefundStatus } from "@/lib/refunds";
 
 type RequestRefundPart = Extract<ChatMessage["parts"][number], { type: "tool-requestRefund" }>;
 
 const EUR = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" });
 
 // Renders the refund tool's result from the shop's records, never the model's words.
-// Confirm calls the server outside the model; it is the only way a refund gets paid.
+// Confirm calls the server outside the model and confirms the request only: the refund then waits for the shop,
+// and only shop staff Approve pays it. The status comes from the server, also after a reload.
 export function RefundCard({ part }: { part: RequestRefundPart }) {
-  const [confirmed, setConfirmed] = useState(false);
+  const [confirmedStatus, setConfirmedStatus] = useState<RefundStatus | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -58,7 +60,7 @@ export function RefundCard({ part }: { part: RequestRefundPart }) {
     );
   }
 
-  const status = confirmed ? "paid" : refund.status;
+  const status = confirmedStatus ?? refund.status;
 
   async function confirm() {
     setConfirming(true);
@@ -69,7 +71,7 @@ export function RefundCard({ part }: { part: RequestRefundPart }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ orderNumber: refund.found ? refund.orderNumber : "" }),
       });
-      if (response.ok) setConfirmed(true);
+      if (response.ok) setConfirmedStatus(((await response.json()) as Refund).status);
       else setFailure(((await response.json().catch(() => null)) as { error?: string } | null)?.error ?? "failed.");
     } catch {
       setFailure("the refund wasn't confirmed. try again.");
@@ -106,7 +108,7 @@ export function RefundCard({ part }: { part: RequestRefundPart }) {
           <Button onClick={confirm} disabled={confirming}>
             Confirm
           </Button>
-          <p className="type-caption text-e2e-neutral-500">nothing is paid until you confirm.</p>
+          <p className="type-caption text-e2e-neutral-500">confirm to send it to the shop. the shop pays it.</p>
         </div>
       )}
       {failure && (
