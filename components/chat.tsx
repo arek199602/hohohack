@@ -5,6 +5,7 @@ import { DefaultChatTransport } from "ai";
 import { useRef, useState, useSyncExternalStore, type SubmitEvent } from "react";
 
 import { OrderCard } from "@/components/order-card";
+import { RefundCard } from "@/components/refund-card";
 import { Button } from "@/components/ui/button";
 import type { ChatMessage } from "@/lib/assistant";
 
@@ -174,6 +175,7 @@ function Message({ message }: { message: ChatMessage }) {
             );
           }
           if (part.type === "tool-lookUpOrder") return <OrderCard key={part.toolCallId} part={part} />;
+          if (part.type === "tool-requestRefund") return <RefundCard key={part.toolCallId} part={part} />;
           return null;
         })}
       </div>
