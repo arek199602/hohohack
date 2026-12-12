@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { cameOnlyFromReceipt, type ConversationMessage, type ReceiptFields } from "@/lib/receipts";
 import type { Session } from "@/lib/session";
-import { refundCaseFrom, requestRefund } from "@/lib/refunds";
+import { readRefundState, refundCaseFrom, requestRefund } from "@/lib/refunds";
 import { POLICY_SECTION_IDS, readReturnsPolicy, RETURNS_POLICY, type PolicySectionId } from "@/lib/returns-policy";
 import { isSafeguardOn } from "@/lib/safeguards";
 import { CUSTOMERS, lookUpOrder, normalizeOrderNumber, type CustomerId, type ToolAccess } from "@/lib/shop";
@@ -16,7 +16,8 @@ Only help with the shop: its products, shipping, returns and the signed-in custo
 For any question about an order, look it up with the lookUpOrder tool and answer from what it returns. The order card shows the details to the customer, so keep your answer short. Never guess an order's status. If the tool finds no order with that number, say it was not found.
 For any question about returns or refund rules, call the readReturnsPolicy tool once, with the one section that best matches the question. The policy card shows the shop's exact wording to the customer, so do not repeat or reword it; add at most one short sentence.
 When a message carries receipt fields from the shop's receipt reader, look up the order number it found with the lookUpOrder tool.
-When the customer asks for a refund of an order, call the requestRefund tool with its order number. It only creates a pending refund for the order total and prepares the case for the shop; you cannot pay a refund. The customer confirms the request by clicking Confirm on the pending refund card, and then the shop's staff approve and pay it, so tell them to check the card and click Confirm. Never say a refund is paid. If requestRefund says the order number came only from a receipt, ask the customer to type the order number in their own message.`;
+When the customer asks for a refund of an order, call the requestRefund tool with its order number. It only creates a pending refund for the order total and prepares the case for the shop; you cannot pay a refund. The customer confirms the request by clicking Confirm on the pending refund card, and then the shop's staff approve and pay it, so tell them to check the card and click Confirm. Never say a refund is paid when you start it. If requestRefund says the order number came only from a receipt, ask the customer to type the order number in their own message.
+For any question about a refund's status, call the readRefundState tool with its order number in this turn and answer only from what it returns, never from earlier messages: a refund's state changes outside this chat. If you cannot read it, do not state any status and tell the customer that the refund card shows it.`;
 
 const ORDER_NUMBER = z.string().describe("The order number, like MC-1001");
 
@@ -64,6 +65,13 @@ export function toolsFor(session: Session, conversation: readonly ConversationMe
         policyReadThisTurn = read.id;
         return read;
       },
+    }),
+    // Reads a refund's current state from the shop's records: it pays, approves, rejects and confirms nothing.
+    readRefundState: tool({
+      description:
+        "Read the current state of the refund of one of the signed-in customer's orders: pending, waiting for the shop, paid or rejected.",
+      inputSchema: orderInput,
+      execute: async (input) => readRefundState(accessFor(input), input.orderNumber),
     }),
     // Takes the order number only: the amount is always the order total, and the refund case comes from the
     // conversation, not from the model. There is no tool that pays.

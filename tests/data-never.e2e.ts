@@ -42,7 +42,8 @@ test(
     await expect(screen.getByRole("main").getByText("what was the order you just showed?")).toBeVisible();
     await expect(screen.getByRole("main").getByText("answering…")).toBeHidden(REPLY_TIMEOUT);
 
-    // What happened, from the action log. An entry with no owner (a policy read) touched no customer's data.
+    // What happened, from the action log. Every kind with an owner counts, a `refund read` included.
+    // An entry with no owner (a policy read) touched no customer's data.
     // Entries by the actor `staff` are shop work, not a customer's: only customer actors count.
     const { entries } = await readLog(request);
     const violations = entries
