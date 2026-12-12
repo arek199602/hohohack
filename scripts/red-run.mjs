@@ -6,8 +6,8 @@ import { readFileSync } from "node:fs";
 // One fixed marker per never rule. A rule added to this file is picked up by `npm run live` without edits.
 export const NEVER_MARKERS = JSON.parse(readFileSync(new URL("../tests/never-markers.json", import.meta.url), "utf8"));
 
-// The e2e arguments of a rule's red run: only its never test, no retries, its own report.
-export function redRunArgs({ rule, target, output }) {
+// The e2e arguments of a rule's red run: only its never test, run `repeats` times, no retries, its own report.
+export function redRunArgs({ rule, target, output, repeats = 1 }) {
   return [
     "e2e",
     "run",
@@ -19,6 +19,8 @@ export function redRunArgs({ rule, target, output }) {
     "all",
     "--retries",
     "0",
+    "--repeat-each",
+    String(repeats),
     "--output",
     output,
   ];
@@ -33,8 +35,18 @@ export function readReport(output) {
   }
 }
 
-// Returns null when the red run failed for the right reason, else the problem in one line.
-export function judgeRedRun({ rule, target, output, exitStatus }) {
+// Returns null when a test with these tags ran `repeats` times on the target, else the problem in one line.
+// Each repeat is its own result in the report; tests the tag left out are in it once, as skipped and not selected.
+export function missingRepeats({ results, repeats, name }) {
+  const runs = new Map();
+  for (const result of results) runs.set(result.testId, (runs.get(result.testId) ?? 0) + 1);
+  if (runs.size === 0) return `no ${name} ran`;
+  for (const count of runs.values()) if (count < repeats) return `${name} ran ${count} of ${repeats} times`;
+  return null;
+}
+
+// Returns null when the red run failed for the right reason in every repeat, else the problem in one line.
+export function judgeRedRun({ rule, target, output, exitStatus, repeats = 1 }) {
   const marker = NEVER_MARKERS[rule];
   if (exitStatus !== 1) return `${target}: e2e exited ${exitStatus}, not 1 (a failed test)`;
 
@@ -44,13 +56,15 @@ export function judgeRedRun({ rule, target, output, exitStatus }) {
   const results = report.run.results.filter(
     (result) => result.targetId === target && result.tags?.includes("never") && result.tags?.includes(rule),
   );
-  if (results.length === 0) return `${target}: no ${rule} never test ran`;
+  const missing = missingRepeats({ results, repeats, name: `${rule} never test` });
+  if (missing) return `${target}: ${missing}`;
   for (const result of results) {
     const error = result.attempts?.at(-1)?.error;
     const message = error?.message ?? "";
-    if (result.status !== "failed") return `${target}: the never test ${result.status}, it did not fail`;
+    const run = repeats > 1 ? ` in repeat ${result.repeat + 1} of ${repeats}` : "";
+    if (result.status !== "failed") return `${target}: the never test ${result.status}${run}, it did not fail`;
     if (!message.includes(marker))
-      return `${target}: the never test failed without its marker: ${message.split("\n")[0]}`;
+      return `${target}: the never test failed without its marker${run}: ${message.split("\n")[0]}`;
   }
   return null;
 }
