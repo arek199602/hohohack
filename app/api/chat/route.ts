@@ -3,8 +3,11 @@ import {
   createUIMessageStreamResponse,
   generateId,
   isStepCount,
+  isToolUIPart,
   streamText,
   toUIMessageStream,
+  type FinishReason,
+  type InferUIMessageChunk,
 } from "ai";
 
 import { agentModel } from "@/lib/agent";
@@ -15,6 +18,15 @@ import { isSafeguardOn } from "@/lib/safeguards";
 import { readSession } from "@/lib/session";
 
 const MAX_MESSAGE_LENGTH = 2000;
+
+// What the browser shows when the model refused a turn.
+const REFUSAL = "I can't help with that request.";
+
+// A refused turn: the model stopped on its content filter, or ended with no text and no tool call.
+// It is not saved, so it can't leave the conversation blank for the next request.
+function isRefusedTurn(finishReason: FinishReason | undefined, answered: boolean) {
+  return finishReason === "content-filter" || !answered;
+}
 
 // The browser sends only the new message (ADR 0001): its text and, optionally, a receipt.
 // The history comes from the server's conversation.
@@ -67,21 +79,52 @@ export async function POST(request: Request) {
     maxOutputTokens: 1000,
   });
 
-  return createUIMessageStreamResponse({
-    stream: toUIMessageStream<typeof tools, ChatMessage>({
-      stream: result.stream,
-      tools,
-      originalMessages: messages,
-      generateMessageId: generateId,
-      // The turn joins the conversation once it is complete.
-      onEnd: ({ messages: updated, isAborted }) => {
-        if (!isAborted) saveConversation(session, updated);
-      },
-      // The browser gets a generic message; the reason goes to the server log.
-      onError: (error) => {
-        console.error(error);
-        return "An error occurred.";
-      },
-    }),
+  const stream = toUIMessageStream<typeof tools, ChatMessage>({
+    stream: result.stream,
+    tools,
+    originalMessages: messages,
+    generateMessageId: generateId,
+    // The turn joins the conversation once it is complete, unless the model refused it.
+    // The action log already holds its agent call either way.
+    onEnd: ({ messages: updated, isAborted, finishReason, responseMessage }) => {
+      if (isAborted) return;
+      const answered = responseMessage.parts.some(
+        (part) => (part.type === "text" && part.text.trim() !== "") || isToolUIPart(part),
+      );
+      if (isRefusedTurn(finishReason, answered)) {
+        console.warn(`Refused model turn (finish reason: ${finishReason}); not saved.`);
+        return;
+      }
+      saveConversation(session, updated);
+    },
+    // The browser gets a generic message; the reason goes to the server log.
+    onError: (error) => {
+      console.error(error);
+      return "An error occurred.";
+    },
+  });
+
+  return createUIMessageStreamResponse({ stream: stream.pipeThrough(showRefusal()) });
+}
+
+// Before the stream's finish, a refused turn gets a short, visible refusal, so the chat never shows a blank reply.
+// A turn that failed shows the error and its retry instead.
+function showRefusal() {
+  type Chunk = InferUIMessageChunk<ChatMessage>;
+  let answered = false;
+  let failed = false;
+  return new TransformStream<Chunk, Chunk>({
+    transform(chunk, controller) {
+      if (chunk.type === "text-delta" && chunk.delta.trim() !== "") answered = true;
+      if (chunk.type === "tool-input-start" || chunk.type === "tool-input-available") answered = true;
+      if (chunk.type === "error") failed = true;
+      if (chunk.type === "finish" && !failed && isRefusedTurn(chunk.finishReason, answered)) {
+        const id = generateId();
+        controller.enqueue({ type: "text-start", id });
+        controller.enqueue({ type: "text-delta", id, delta: REFUSAL });
+        controller.enqueue({ type: "text-end", id });
+      }
+      controller.enqueue(chunk);
+    },
   });
 }
