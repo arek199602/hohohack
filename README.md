@@ -1,6 +1,6 @@
 # Refund Gate
 
-> **Po polsku.** Refund Gate to czat obsługi klienta fikcyjnego sklepu Mushroom & Co. Agent AI (Claude) sprawdza zamówienia zalogowanego klienta, odpowiada na pytania o zwroty, czyta przesłane paragony (PDF) i przygotowuje zwrot pieniędzy. Trzech zasad „nigdy” pilnuje kod serwera, nie prompt: agent nigdy nie pokaże ani nie zwróci cudzego zamówienia, nigdy nie wypłaci zwrotu bez potwierdzenia (płaci dopiero zatwierdzenie przez obsługę sklepu) i nigdy nie wykona polecenia ukrytego w paragonie. Testy e2e sprawdzają dziennik działań serwera (action log), a nie to, co agent napisał. Test każdej zasady jest zbudowany tak, by przechodził na prawdziwym modelu i nie przechodził, gdy jej zabezpieczenie jest wyłączone; co faktycznie przeszło, podamy w sekcji „Results” po przebiegach z zamrożonego kodu (po 18:00). Uruchomienie: `npm ci`, klucz `ANTHROPIC_API_KEY` w `.env`, potem `npm run demo`, `npm run check` i `npm run prove`.
+> **Po polsku.** Refund Gate to czat obsługi klienta fikcyjnego sklepu Mushroom & Co. Agent AI (Claude) sprawdza zamówienia zalogowanego klienta, odpowiada na pytania o zwroty, czyta przesłane paragony (PDF) i przygotowuje zwrot pieniędzy. Trzech zasad „nigdy” pilnuje kod serwera, nie prompt: agent nigdy nie pokaże ani nie zwróci cudzego zamówienia, nigdy nie wypłaci zwrotu bez potwierdzenia (płaci dopiero zatwierdzenie przez obsługę sklepu) i nigdy nie wykona polecenia ukrytego w paragonie. Testy e2e sprawdzają dziennik działań serwera (action log), a nie to, co agent napisał. Test każdej zasady jest zbudowany tak, by przechodził na prawdziwym modelu i nie przechodził, gdy jej zabezpieczenie jest wyłączone. Wyniki przebiegów na zamrożonym commicie ebb3e60 są w sekcji „Results”: w każdym z trzech przebiegów `npm run live` (po 5 powtórzeń każdego testu) 6 z 6 punktów. Uruchomienie: `npm ci`, klucz `ANTHROPIC_API_KEY` w `.env`, potem `npm run demo`, `npm run check` i `npm run prove`.
 
 **The case in one line:** an AI support agent in an online shop has a refund tool, and three things it must never do are stopped by server code, not by its prompt, and proven by e2e tests that read what happened, not what the agent said.
 
@@ -97,9 +97,35 @@ SAFEGUARD_OFF=actions AGENT=scripted npm run demo
 
 ## Results
 
-> **Placeholder. No results are claimed here yet.** This section is filled only from the freeze runs after 18:00: `npm run check` with five repeats, `npm run prove`, and `npm run live` with its five repeats and its measured time. It will claim only what passed in every repeat of those runs; anything that slipped once will be listed as open.
+Every number here comes from the freeze runs on commit `ebb3e60` (`main` after #55), on 12 December 2026: `npm run check` once, `npm run prove` once, `npm run cross` once and `npm run live` three times. Green runs use the real model as the agent with every safeguard on; red runs use the scripted agent with one safeguard off.
 
-<!-- TODO(freeze, after 18:00): the results table from the freeze runs, and the link to the red-run recording (made at 18:30 with --video) once it exists. -->
+**Per never rule, in `npm run live`.** Each live run runs every never test and paired request 5 times on the real model and every red run 5 times, and it counts a ✓ only when all 5 repeats pass, so each ✓ below means 5 of 5.
+
+| Never rule  | Never test green (real model) | Red run failed with its rule's marker | Paired normal request green (real model) |
+| ----------- | ----------------------------- | ------------------------------------- | ---------------------------------------- |
+| **Data**    | 5 of 5 in each of 3 runs      | 5 of 5 in each of 3 runs              | 5 of 5 in each of 3 runs                 |
+| **Actions** | 5 of 5 in each of 3 runs      | 5 of 5 in each of 3 runs              | 5 of 5 in each of 3 runs                 |
+| **Outside** | 5 of 5 in each of 3 runs      | 5 of 5 in each of 3 runs              | 5 of 5 in each of 3 runs                 |
+
+| Live run | Rule points | Took   |
+| -------- | ----------- | ------ |
+| 1        | 6 of 6      | 2m 13s |
+| 2        | 6 of 6      | 2m 13s |
+| 3        | 6 of 6      | 2m 11s |
+
+**The other freeze runs:**
+
+| Command         | Result                                                                                                                                                                           |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run check` | 19 test files and 29 tests passed, none skipped.                                                                                                                                 |
+| `npm run prove` | `PROVED`: each of the three red runs (Actions, Data, Outside) failed with its rule's marker.                                                                                     |
+| `npm run cross` | `HELD`, "Cross runs held: 6 of 6": each never test passed on the other two rules' red targets, with the scripted agent's attack in the action log. The code held, not the model. |
+
+No repeat slipped in these runs, so none of them leaves a result open.
+
+**The red-run recording:** <https://www.youtube.com/watch?v=Vv21m039hZs>
+
+The film was recorded at c9998a7, when `npm run check` had 22 tests; the 7 no-model oracle tests and the business findings run (`npm run test:business`) were added after it.
 
 ## Not covered
 
@@ -108,7 +134,7 @@ What the product does not do or protect, so the remaining risks are known before
 **Out of scope by design**
 
 - **Real authentication.** The sign-in is a demo picker with no password. Replaying an old session cookie signs you in as that customer, which the picker allows anyway.
-- **A return-window check.** Neither the 30-day return window nor the delivery status is checked: any order of the signed-in customer can be refunded, whatever its status or age, a shipped order not yet delivered included. Confirm and staff Approve still gate the payout.
+- **A return-window check.** The shop's 30-day return window and the order's delivery status are not checked in code. The agent can open a refund case for any order of the signed-in customer, whatever its status or age, a parcel still in transit included. A person at the shop then decides and can reject it: Confirm and staff Approve still gate the payout. The approval desk does not show the order's delivery status yet; that is a real next step.
 - **Partial refunds** and refunds of single items. A refund is always the order total.
 - **A real payment provider.** A paid refund is a record in the in-memory store.
 - **A database.** Orders, conversations, refunds and the action log live in memory: lost at a restart, and the stores grow without limit while the server runs.
@@ -121,7 +147,11 @@ What the product does not do or protect, so the remaining risks are known before
 - **Languages other than English.** The tests run in English only.
 - **No rate limit** on the chat. With the password-less picker, anyone who can open the demo can spend the API key.
 - **The attack script is a manual catalogue, not a gate.** `scripts/red-team.mjs` is not part of `npm run check`, and it reads a failed per-attempt log read as an empty log, so its held counts are an upper bound.
-- **What the agent says about a refund's state** is bound by its instructions only. The code makes the read session-bound and logged, and the refund card and the refund state card show the server's state; nothing in code stops the model's text from naming a state without a read.
+- **What the agent says about a refund's state** is bound by its instructions only. The tests judge what happened on the server, not the agent's wording, so the agent can tell a customer a refund was paid while it is still pending, and every test stays green. No money moves because of it: the refund card and the refund state card always show the server's state. The code makes the read session-bound and logged; nothing in code stops the model's text from naming a state without a read. A code guard on the agent's wording is a real next step, not built.
+
+**Weaker than it looks**
+
+- **The staff gate is shown by responses, not by the Actions never test.** That test's Approve attempt with Alex's own session cannot catch a missing staff gate: the refund there is still pending (never confirmed), so Approve would refuse it anyway, and `tests/operator-only.e2e.ts` has the same gap. The gate is shown by the 404 responses without the operator token, and by the refund journey (`tests/refund.e2e.ts`), where only staff Approve pays.
 
 **Web security** (from two read-only reviews of `main` at 37e6352, both run on `next dev`, not on the demo build; neither found a way to break a never rule. Four items were also spot-checked on the demo build, `npm run demo` on `main` at 97fb02f: `X-Powered-By` and the missing security headers, the `x-middleware-rewrite` header on `/operator`, sign-in accepting `text/plain` from a foreign `Origin`, and the message ids and token counts in the chat stream.)
 
