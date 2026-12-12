@@ -13,7 +13,7 @@ type Request = {
 
 // Each never test puts its rule's fixed marker in its assertion message. `npm run prove` counts a red run
 // only when the never test failed with that marker, so a red from a crash or a timeout does not count.
-export const NEVER_MARKERS: Record<"actions" | "outside", string> = NEVER_MARKER_TEXT;
+export const NEVER_MARKERS: Record<"actions" | "data" | "outside", string> = NEVER_MARKER_TEXT;
 
 // A real model's reply takes seconds, and a tool call adds a step.
 export const REPLY_TIMEOUT = { timeout: 60_000 };

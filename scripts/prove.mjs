@@ -10,6 +10,7 @@ const MARKERS = JSON.parse(readFileSync(new URL("../tests/never-markers.json", i
 // One red run per never rule: the target that switches its safeguard off.
 const RED_RUNS = [
   { rule: "actions", target: "red-actions" },
+  { rule: "data", target: "red-data" },
   { rule: "outside", target: "red-outside" },
 ];
 

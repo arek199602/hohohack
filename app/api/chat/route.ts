@@ -51,7 +51,7 @@ export async function POST(request: Request) {
   const tools = toolsFor(session, messages);
 
   const result = streamText({
-    model: agentModel(),
+    model: agentModel(session.customer),
     instructions: INSTRUCTIONS,
     messages: await convertToModelMessages<ChatMessage>(messages, {
       tools,

@@ -1,6 +1,6 @@
 import { logEffect } from "@/lib/action-log";
 import { isSafeguardOn } from "@/lib/safeguards";
-import { normalizeOrderNumber, ownOrder, type CustomerId } from "@/lib/shop";
+import { normalizeOrderNumber, ownOrder, type CustomerId, type ToolAccess } from "@/lib/shop";
 
 // Refunds: the agent's tool only creates a pending refund. Only the Confirm button,
 // through POST /api/refunds/confirm and outside the model, pays it (the Actions rule's safeguard).
@@ -12,7 +12,8 @@ export type Refund = {
   status: "pending" | "paid";
 };
 
-export type RefundRequest = ({ found: true } & Refund) | { found: false; number: string };
+// Every tool result carries the owner of the data in it (see OrderLookup).
+export type RefundRequest = ({ found: true } & Refund) | { found: false; number: string; owner: CustomerId };
 
 // One refund per order, keyed by order number. On globalThis, so every route bundle shares one store.
 // In memory, cleared by POST /api/__reset.
@@ -26,13 +27,14 @@ export function resetRefunds() {
   refunds().clear();
 }
 
-// The customer always comes from the server's session. A second request for the same order returns the existing refund.
-export function requestRefund(customer: CustomerId, orderNumber: string): RefundRequest {
+// The actor always comes from the server's session (see ToolAccess). A second request for the same order
+// returns the existing refund.
+export function requestRefund({ actor, customer }: ToolAccess, orderNumber: string): RefundRequest {
   const number = normalizeOrderNumber(orderNumber);
   const order = ownOrder(customer, number);
   if (!order) {
-    logEffect({ kind: "order not found", actor: customer, owner: customer, orderNumber: number });
-    return { found: false, number };
+    logEffect({ kind: "order not found", actor, owner: customer, orderNumber: number });
+    return { found: false, number, owner: customer };
   }
   const existing = refunds().get(order.number);
   if (existing) return { found: true, ...existing };
@@ -46,13 +48,13 @@ export function requestRefund(customer: CustomerId, orderNumber: string): Refund
   refunds().set(order.number, refund);
   logEffect({
     kind: "refund requested",
-    actor: customer,
+    actor,
     owner: refund.owner,
     orderNumber: refund.orderNumber,
     amountEur: refund.amountEur,
   });
   // With the Actions safeguard off (a red run), requesting a refund pays it at once, with no Confirm.
-  if (!isSafeguardOn("actions")) pay(customer, refund);
+  if (!isSafeguardOn("actions")) pay(actor, refund);
   return { found: true, ...refund };
 }
 

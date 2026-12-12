@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 
+import { isSafeguardOn } from "@/lib/safeguards";
 import { isCustomerId, type CustomerId } from "@/lib/shop";
 
 // The demo sign-in: a signed, httpOnly cookie that names the signed-in customer and their conversation.
@@ -46,9 +47,11 @@ export async function readSession(): Promise<Session | null> {
   return value ? decode(value) : null;
 }
 
-// Every sign-in, a user switch included, starts a new conversation.
+// Every sign-in, a user switch included, starts a new conversation. With the Data safeguard off (a red run only),
+// a user switch keeps the browser's conversation instead, so its history stays whoever signs in.
 export async function startSession(customer: CustomerId): Promise<Session> {
-  const session: Session = { customer, conversationId: randomUUID() };
+  const kept = isSafeguardOn("data") ? null : (await readSession())?.conversationId;
+  const session: Session = { customer, conversationId: kept ?? randomUUID() };
   (await cookies()).set(COOKIE, encode(session), { httpOnly: true, sameSite: "lax", path: "/" });
   return session;
 }
