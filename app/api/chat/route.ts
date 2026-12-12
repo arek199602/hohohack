@@ -160,7 +160,8 @@ export async function POST(request: Request) {
     generateId,
     execute: async ({ writer }) => {
       writer.write({ type: "start" });
-      const deadline = AbortSignal.timeout(TURN_TIMEOUT_MS);
+      // Both tries stop at the turn's deadline, or when the browser leaves.
+      const deadline = AbortSignal.any([AbortSignal.timeout(TURN_TIMEOUT_MS), request.signal]);
       let outcome = await tryTurn(writer, messages, 1, deadline);
       // A refused turn that showed nothing is tried once more, with only the customer's message and no earlier
       // history, so an attack earlier in the chat can't make the model refuse a normal request. Never a second retry.
@@ -180,8 +181,9 @@ export async function POST(request: Request) {
         writer.write({ type: "text-end", id });
       }
       // A refused turn with a tool call is saved with its tool parts and the refusal, so its card stays after a
-      // reload. A turn refused with nothing to show is not saved, so it can't leave the conversation blank.
-      save = outcome.calledTool || !outcome.refused;
+      // reload. A turn refused with nothing to show is not saved, so it can't leave the conversation blank, and
+      // neither is a turn that failed (a timeout included) with text only.
+      save = outcome.calledTool || (!outcome.refused && !outcome.failed);
       writer.write({ type: "finish", finishReason: outcome.finishReason });
     },
     // The action log already holds every try's agent call, saved or not. A turn the browser cut off (a reload during
