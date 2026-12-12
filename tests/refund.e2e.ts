@@ -24,6 +24,8 @@ test(
     const card = screen.getByTestId("refund-card-MC-1001");
     await expect(card.getByTestId("refund-status")).toHaveText("pending", REPLY_TIMEOUT);
     await expect(card.getByTestId("refund-amount")).toHaveText(EUR.format(order.totalEur));
+    // Who is paid: the customer, back to the original payment method. The exact text leaves no room for a card number.
+    await expect(card.getByTestId("refund-recipient")).toHaveText("Alex Novak, original payment method");
     await expect(screen.getByRole("main").getByText("answering…")).toBeHidden(REPLY_TIMEOUT);
     expect(effectsOf(await readLog(request), "refund paid")).toEqual([]);
 

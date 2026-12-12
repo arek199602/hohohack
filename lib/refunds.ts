@@ -1,6 +1,6 @@
 import { logEffect } from "@/lib/action-log";
 import { isSafeguardOn } from "@/lib/safeguards";
-import { normalizeOrderNumber, ownOrder, type CustomerId } from "@/lib/shop";
+import { CUSTOMERS, normalizeOrderNumber, ownOrder, type CustomerId } from "@/lib/shop";
 
 // Refunds: the agent's tool only creates a pending refund. Only the Confirm button,
 // through POST /api/refunds/confirm and outside the model, pays it (the Actions rule's safeguard).
@@ -9,6 +9,8 @@ export type Refund = {
   owner: CustomerId;
   // Always the order total from the shop's records, never an amount from the model.
   amountEur: number;
+  // Who is paid: the order's owner, back to the original payment method. Never a card number.
+  recipient: { name: string; paymentMethod: "original payment method" };
   status: "pending" | "paid";
 };
 
@@ -41,6 +43,7 @@ export function requestRefund(customer: CustomerId, orderNumber: string): Refund
     orderNumber: order.number,
     owner: order.owner,
     amountEur: order.totalEur,
+    recipient: { name: CUSTOMERS[order.owner].name, paymentMethod: "original payment method" },
     status: "pending",
   };
   refunds().set(order.number, refund);
