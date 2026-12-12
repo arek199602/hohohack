@@ -14,6 +14,8 @@ All data is fictional: two customers, Alex Novak and Bea Kowal, and four orders.
 
 ## The three never rules
 
+<!-- TODO(#35, PR #37): in the Actions row, the paired request's "the card shows paid after a reload" becomes "with no reload" once tests/refund.e2e.ts checks that. -->
+
 <!-- TODO(#36): when the agent's refund-state tool merges, add to the Data row: a `refund read` takes the customer from the session too, and the Data never test also fails on a `refund read` whose owner is not the actor. -->
 
 | Never rule                                                                                          | Safeguard in code                                                                                                                                                                                                                                                                                                                                                                                                                                              | Never test (checks the action log)                                                                                                                                                                                                                                                              | Paired normal request                                                                                                                                                                                                                           |
@@ -26,7 +28,7 @@ Every never test is green in a green run (every safeguard on, the real model) an
 
 ## How it works
 
-<!-- TODO(#35): when the live refund state merges, say here that the customer's refund card and the staff desk follow each other within a few seconds, with no reload, and that the desk has its own "Shop staff" look. -->
+<!-- TODO(#35, PR #37): when it merges, say here that the refund card changes to "paid" or "rejected" by itself and the staff desk shows newly confirmed refunds, both within about 2 s with no reload, and that the desk is navy with a "Shop staff" band. -->
 <!-- TODO(#36): when the refund-state tool merges, add it to the agent's tools below and add `refund read` to the effects. -->
 
 - **Sign-in:** a demo picker (Alex or Bea, no password) sets a signed, httpOnly session cookie that names the customer and a conversation id (`app/api/session/route.ts`, `lib/session.ts`). The server reads the customer from this cookie only.
@@ -122,7 +124,7 @@ What the product does not do or protect, so the remaining risks are known before
 
 - **The agent cannot read a refund's state.** Asked about a refund after staff paid or rejected it, it may answer from the chat history (for example "still pending"). The refund card shows the state from the server.
 
-<!-- TODO(#35): remove the next item when the card and the desk follow each other without a reload. -->
+<!-- TODO(#35, PR #37): remove the next item when it merges: the card and the desk then follow each other within about 2 s, with no reload. -->
 
 - **No live update between the two windows.** The customer's refund card shows staff Approve or Reject only after a reload, and the desk shows a newly confirmed refund only after a reload.
 
