@@ -12,10 +12,19 @@ type Request = {
 };
 
 // The log and reset endpoints answer the operator only. e2e.config.ts gives the app and the tests the same token.
-function asOperator() {
+function operatorToken(): string {
   const token = process.env.OPERATOR_TOKEN;
   if (!token) throw new Error("No OPERATOR_TOKEN: run the tests through e2e.config.ts, which sets it.");
-  return { headers: { "x-operator-token": token } };
+  return token;
+}
+
+function asOperator() {
+  return { headers: { "x-operator-token": operatorToken() } };
+}
+
+// The shop staff's approval desk, opened with the operator token in the URL, as a second browser tab would.
+export function operatorPage(): string {
+  return `/operator?token=${encodeURIComponent(operatorToken())}`;
 }
 
 // Each never test puts its rule's fixed marker in its assertion message. `npm run prove` counts a red run
