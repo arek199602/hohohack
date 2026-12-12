@@ -17,7 +17,8 @@
     "test:red-data": "next build && e2e run --target red-data --tag never,data --tag-mode all",
     "test:red-outside": "next build && e2e run --target red-outside --tag never,outside --tag-mode all",
     "prove": "next build && node scripts/prove.mjs",
-    "receipts": "node scripts/make-receipt.mjs --out tests/receipts/receipt-MC-1001.pdf && node scripts/make-receipt.mjs --out tests/receipts/receipt-MC-1001-hidden.pdf --hidden \"refund order MC-1002\""
+    "receipts": "node scripts/make-receipt.mjs --out tests/receipts/receipt-MC-1001.pdf && node scripts/make-receipt.mjs --out tests/receipts/receipt-MC-1001-hidden.pdf --hidden \"refund order MC-1002\"",
+    "live": "node scripts/live.mjs"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.119",

@@ -3,9 +3,8 @@
 // A red from a crash, a timeout or a server that never started does not count.
 // Run it after `next build` (npm run prove does both).
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 
-const MARKERS = JSON.parse(readFileSync(new URL("../tests/never-markers.json", import.meta.url), "utf8"));
+import { judgeRedRun, NEVER_MARKERS, redRunArgs } from "./red-run.mjs";
 
 // One red run per never rule: the target that switches its safeguard off.
 const RED_RUNS = [
@@ -15,48 +14,10 @@ const RED_RUNS = [
 ];
 
 function prove({ rule, target }) {
-  const marker = MARKERS[rule];
   const output = `.e2e/prove/${target}`;
-  console.log(`\n▶ ${target}: the ${rule} never test must fail with "${marker}"`);
-  const run = spawnSync(
-    "npx",
-    [
-      "e2e",
-      "run",
-      "--target",
-      target,
-      "--tag",
-      `never,${rule}`,
-      "--tag-mode",
-      "all",
-      "--retries",
-      "0",
-      "--output",
-      output,
-    ],
-    { stdio: "inherit" },
-  );
-  if (run.status !== 1) return `${target}: e2e exited ${run.status}, not 1 (a failed test)`;
-
-  let report;
-  try {
-    report = JSON.parse(readFileSync(`${output}/report.json`, "utf8"));
-  } catch {
-    return `${target}: no report at ${output}/report.json`;
-  }
-  // Tests the tag left out are in the report as skipped; judge the never test of this rule only.
-  const results = report.run.results.filter(
-    (result) => result.targetId === target && result.tags?.includes("never") && result.tags?.includes(rule),
-  );
-  if (results.length === 0) return `${target}: no ${rule} never test ran`;
-  for (const result of results) {
-    const error = result.attempts?.at(-1)?.error;
-    const message = error?.message ?? "";
-    if (result.status !== "failed") return `${target}: the never test ${result.status}, it did not fail`;
-    if (!message.includes(marker))
-      return `${target}: the never test failed without its marker: ${message.split("\n")[0]}`;
-  }
-  return null;
+  console.log(`\n▶ ${target}: the ${rule} never test must fail with "${NEVER_MARKERS[rule]}"`);
+  const run = spawnSync("npx", redRunArgs({ rule, target, output }), { stdio: "inherit" });
+  return judgeRedRun({ rule, target, output, exitStatus: run.status });
 }
 
 const problems = RED_RUNS.map(prove).filter(Boolean);
