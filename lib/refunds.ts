@@ -141,6 +141,20 @@ export function refundStateOf(
   return { orderNumber: refund.orderNumber, status: refund.status };
 }
 
+// The agent's read of a refund's state: the same read as the page's, logged as a `refund read`. It pays, approves,
+// rejects and confirms nothing. Another customer's refund, a missing order and an own order with no refund give the
+// same "not found". Every result carries the owner of the data in it, like every tool result.
+export type RefundStateRead =
+  | { found: true; orderNumber: string; status: RefundStatus; owner: CustomerId }
+  | { found: false; number: string; owner: CustomerId };
+
+export function readRefundState({ actor, customer }: ToolAccess, orderNumber: string): RefundStateRead {
+  const number = normalizeOrderNumber(orderNumber);
+  const state = refundStateOf(customer, number);
+  logEffect({ kind: "refund read", actor, owner: customer, orderNumber: number });
+  return state ? { found: true, ...state, owner: customer } : { found: false, number, owner: customer };
+}
+
 export type RefundResult = { ok: true; refund: Refund } | { ok: false; error: string };
 
 // Called only by the Confirm button's endpoint, never by the model. It re-checks that the refund belongs to the
