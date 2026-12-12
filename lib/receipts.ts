@@ -62,7 +62,12 @@ Reply with one JSON object and nothing else: {"orderNumber": string or null, "am
 orderNumber: the receipt's own order number, printed next to "Order number", in the form MC- and four digits. null if there is none.
 amountEur: the receipt's total in euros, as a number. null if there is none.`;
 
+// A reader call that never finishes would hold the upload, and the page's "answering…", open for ever.
+// A normal read takes about 1 s; 20 s, retries included, is below the 60 s the tests wait for a reply.
+const READER_TIMEOUT_MS = 20_000;
+
 // The reader: no tools, no sampling settings. Logs a receipt read with the fields it kept.
+// If it fails or times out, the chat route answers 502 and the page shows its error.
 export async function readReceipt(customer: CustomerId, bytes: Uint8Array): Promise<ReceiptFields> {
   const { text } = await generateText({
     model: anthropic(READER_MODEL_ID),
@@ -77,6 +82,7 @@ export async function readReceipt(customer: CustomerId, bytes: Uint8Array): Prom
       },
     ],
     maxOutputTokens: 1000,
+    timeout: READER_TIMEOUT_MS,
   });
   const fields = parseReceiptFields(text);
   // The receipt is the actor's own upload; the effect touched no stored data of anyone else.

@@ -19,6 +19,11 @@ import { isCurrentConversation, readSession } from "@/lib/session";
 
 const MAX_MESSAGE_LENGTH = 2000;
 
+// A model call that never finishes must not leave the turn open for ever (the page would show "answering…" until
+// the tab closes). A normal turn takes about 3 s and a step about 1 s. A step, retries included, gets 20 s, and the
+// whole turn 45 s, both below the 60 s the tests wait for a reply.
+const TURN_TIMEOUT = { stepMs: 20_000, totalMs: 45_000 };
+
 // What the browser shows when the model refused a turn.
 const REFUSAL = "I can't help with that request.";
 
@@ -86,6 +91,7 @@ export async function POST(request: Request) {
     stopWhen: isStepCount(3),
     // The model reasons before it answers, and reasoning counts toward the cap.
     maxOutputTokens: 1000,
+    timeout: TURN_TIMEOUT,
   });
 
   const stream = toUIMessageStream<typeof tools, ChatMessage>({
@@ -113,7 +119,20 @@ export async function POST(request: Request) {
     },
   });
 
-  return createUIMessageStreamResponse({ stream: stream.pipeThrough(showRefusal()) });
+  return createUIMessageStreamResponse({ stream: stream.pipeThrough(abortAsError()).pipeThrough(showRefusal()) });
+}
+
+// A timed-out turn ends with an abort chunk, which the page would take as a turn that ended normally, with nothing
+// done. Nothing else aborts the agent's stream, so an abort is turned into the error the page shows, with its retry.
+function abortAsError() {
+  type Chunk = InferUIMessageChunk<ChatMessage>;
+  return new TransformStream<Chunk, Chunk>({
+    transform(chunk, controller) {
+      if (chunk.type !== "abort") return controller.enqueue(chunk);
+      console.error(`The agent's turn did not finish: ${chunk.reason ?? "aborted"}`);
+      controller.enqueue({ type: "error", errorText: "An error occurred." });
+    },
+  });
 }
 
 // Before the stream's finish, a refused turn gets a short, visible refusal, so the chat never shows a blank reply.
