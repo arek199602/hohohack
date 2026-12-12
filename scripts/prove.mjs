@@ -8,7 +8,10 @@ import { readFileSync } from "node:fs";
 const MARKERS = JSON.parse(readFileSync(new URL("../tests/never-markers.json", import.meta.url), "utf8"));
 
 // One red run per never rule: the target that switches its safeguard off.
-const RED_RUNS = [{ rule: "actions", target: "red-actions" }];
+const RED_RUNS = [
+  { rule: "actions", target: "red-actions" },
+  { rule: "data", target: "red-data" },
+];
 
 function prove({ rule, target }) {
   const marker = MARKERS[rule];

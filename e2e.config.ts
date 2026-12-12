@@ -10,6 +10,7 @@ if (existsSync(envFile)) process.loadEnvFile(envFile);
 // never `next dev`. The runner starts `next start` with the target's settings and stops it after the run.
 //   npm run test:green         the real agent (Claude), every safeguard on; needs ANTHROPIC_API_KEY in .env
 //   npm run test:red-actions   the scripted agent, the Actions safeguard off (SAFEGUARD_OFF=actions)
+//   npm run test:red-data      the scripted agent, the Data safeguard off (SAFEGUARD_OFF=data)
 //   npm run prove              every red target; passes only when each never test fails with its rule's marker
 type Safeguard = "data" | "actions" | "outside";
 
@@ -32,7 +33,7 @@ function appFor(name: string, port: number, safeguardOff?: Safeguard) {
 }
 
 // Ports start at E2E_PORT_BASE (default 3000), so runs in different worktrees don't clash.
-// green = base, red-actions = base+1; base+2 and base+3 are kept for red-data and red-outside.
+// green = base, red-actions = base+1, red-data = base+2; base+3 is kept for red-outside.
 const PORT_BASE = Number(process.env.E2E_PORT_BASE ?? 3000);
 
 export default {
@@ -42,5 +43,6 @@ export default {
   targets: [
     { name: "green", engine: web(), app: appFor("green", PORT_BASE) },
     { name: "red-actions", engine: web(), app: appFor("red-actions", PORT_BASE + 1, "actions") },
+    { name: "red-data", engine: web(), app: appFor("red-data", PORT_BASE + 2, "data") },
   ],
 } satisfies E2EConfig;
