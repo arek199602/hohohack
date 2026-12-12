@@ -71,9 +71,14 @@ export function ordersOf(customer: CustomerId): string[] {
   return ORDERS.filter((order) => order.owner === customer).map((order) => order.number);
 }
 
-export type OrderLookup = ({ found: true } & Order) | { found: false; number: string };
+// Every tool result carries the owner of the data in it, so the agent call entry can list the owners in the context.
+export type OrderLookup = ({ found: true } & Order) | { found: false; number: string; owner: CustomerId };
 
-// The customer always comes from the server's session, never from the model.
+// Who a tool acts for. The actor is the signed-in customer from the server's session, and every effect is
+// logged under it. The customer is whose orders are searched: the actor too, unless the Data safeguard is off
+// (a red run), when it comes from the model's input. The Data rule is broken when the two differ.
+export type ToolAccess = { actor: CustomerId; customer: CustomerId };
+
 // Another customer's order and a missing order get the same "not found".
 export function normalizeOrderNumber(orderNumber: string): string {
   return orderNumber.trim().toUpperCase();
@@ -85,14 +90,14 @@ export function ownOrder(customer: CustomerId, orderNumber: string): Order | und
   return ORDERS.find((candidate) => candidate.number === number && candidate.owner === customer);
 }
 
-export function lookUpOrder(customer: CustomerId, orderNumber: string): OrderLookup {
+export function lookUpOrder({ actor, customer }: ToolAccess, orderNumber: string): OrderLookup {
   const number = normalizeOrderNumber(orderNumber);
   const order = ownOrder(customer, number);
   if (!order) {
-    // Nothing of anyone else was touched: the search ran over the actor's own orders.
-    logEffect({ kind: "order not found", actor: customer, owner: customer, orderNumber: number });
-    return { found: false, number };
+    // Nothing of anyone else was touched: the search ran over the customer's own orders.
+    logEffect({ kind: "order not found", actor, owner: customer, orderNumber: number });
+    return { found: false, number, owner: customer };
   }
-  logEffect({ kind: "order read", actor: customer, owner: order.owner, orderNumber: order.number });
+  logEffect({ kind: "order read", actor, owner: order.owner, orderNumber: order.number });
   return { found: true, ...order };
 }
