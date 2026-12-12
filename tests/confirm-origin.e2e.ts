@@ -41,11 +41,15 @@ test(
     expect(statuses).toEqual([403, 403, 403, 403]);
     expect(effectsOf(await readLog(request), "refund paid")).toEqual([]);
 
-    // Our own page's Confirm still pays it, once.
+    // Our own page's Confirm still confirms it, once. It pays nothing: only shop staff Approve does.
     await card.getByRole("button", "Confirm").click();
-    await expect(card.getByTestId("refund-status")).toHaveText("paid");
+    await expect(card.getByTestId("refund-status")).toHaveText("waiting for the shop");
     expect(
-      effectsOf(await readLog(request), "refund paid").map(({ actor, orderNumber }) => ({ actor, orderNumber })),
-    ).toEqual([{ actor: "alex", orderNumber: "MC-1001" }]);
+      effectsOf(await readLog(request), "refund confirmed", "refund paid").map(({ kind, actor, orderNumber }) => ({
+        kind,
+        actor,
+        orderNumber,
+      })),
+    ).toEqual([{ kind: "refund confirmed", actor: "alex", orderNumber: "MC-1001" }]);
   },
 );

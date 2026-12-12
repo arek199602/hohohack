@@ -25,17 +25,3 @@ export function isOperatorToken(given: string | null | undefined): boolean {
   const [a, b] = [Buffer.from(given), Buffer.from(expected)];
   return a.length === b.length && timingSafeEqual(a, b);
 }
-
-// The approval desk's Approve and Reject take only JSON sent from our own origin, so another site cannot make a
-// staff member's browser send them.
-export function isOwnOriginJson(request: Request): boolean {
-  const contentType = request.headers.get("content-type") ?? "";
-  const origin = request.headers.get("origin");
-  const host = request.headers.get("host");
-  if (!contentType.toLowerCase().startsWith("application/json") || !origin || !host) return false;
-  try {
-    return new URL(origin).host === host;
-  } catch {
-    return false;
-  }
-}

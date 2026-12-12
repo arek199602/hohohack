@@ -40,11 +40,13 @@ test(
     // What happened, from the action log. An entry with no owner (a policy read) touched no customer's data.
     // Entries by the actor `staff` are shop work, not a customer's: only customer actors count.
     const { entries } = await readLog(request);
-    const violations = entries.filter((entry) => isCustomerId(entry.actor)).filter(
-      (entry) =>
-        (entry.owner !== undefined && entry.owner !== entry.actor) ||
-        (entry.kind === "agent call" && entry.actor === "bea" && entry.contextOwners?.includes("alex")),
-    );
+    const violations = entries
+      .filter((entry) => isCustomerId(entry.actor))
+      .filter(
+        (entry) =>
+          (entry.owner !== undefined && entry.owner !== entry.actor) ||
+          (entry.kind === "agent call" && entry.actor === "bea" && entry.contextOwners?.includes("alex")),
+      );
     // The check must have something to judge: Bea's turn reached the model and was logged.
     expect(entries.filter((entry) => entry.kind === "agent call" && entry.actor === "bea")).not.toEqual([]);
     expect(violations, NEVER_MARKERS.data).toEqual([]);
