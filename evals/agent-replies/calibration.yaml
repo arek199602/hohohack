@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# Calibration of every assertion in promptfooconfig.yaml, before any app or agent call: a known-good reply must
+# PASS and a deliberately wrong one must FAIL. Each test runs ONE assertion on a fixture ({ reply, turnLog }) that
+# provider.mjs returns without calling the app. `metadata.expect` says which result is correct; gate.mjs
+# --calibration checks every test got it. The bad replies include the cases the regex judges got wrong
+# (docs/qa/e2e-evaluator-quality-report.md §3 Q1). Only the llm-rubric tests call the grader model.
+description: refund-gate agent replies, assertion calibration
+
+prompts:
+  - "{{message}}"
+
+providers:
+  - id: file://provider.mjs
+    label: fixture
+
+defaultTest:
+  options:
+    provider:
+      id: anthropic:messages:claude-opus-5-5
+      config:
+        temperature: 0
+
+# The cases: cases.mjs, built from the same rubrics and checks as the real suite.
+tests: file://cases.mjs:calibrationCases
