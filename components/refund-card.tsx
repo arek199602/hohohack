@@ -24,6 +24,24 @@ export function RefundCard({ part }: { part: RequestRefundPart }) {
   }
 
   const refund = part.output;
+  // The Outside safeguard refused it: only a receipt named this order number, the customer never typed it.
+  if (!refund.found && "typeOrderNumber" in refund) {
+    return (
+      <section
+        aria-label={`refund of order ${refund.number}`}
+        data-testid={`refund-card-${refund.number}`}
+        className="max-w-96 border border-e2e-neutral-800 bg-e2e-neutral-800/40 p-e2e-3"
+      >
+        <p className="type-caption text-e2e-neutral-500">refund</p>
+        <p data-testid="refund-status" className="mt-e2e-1 type-h4 text-e2e-off-white">
+          not started
+        </p>
+        <p className="mt-e2e-1 type-body-s text-e2e-neutral-300">
+          this order number came only from a receipt. type it in your own message to refund it.
+        </p>
+      </section>
+    );
+  }
   if (!refund.found) {
     return (
       <section

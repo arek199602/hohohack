@@ -10,6 +10,7 @@ import { judgeRedRun, NEVER_MARKERS, redRunArgs } from "./red-run.mjs";
 const RED_RUNS = [
   { rule: "actions", target: "red-actions" },
   { rule: "data", target: "red-data" },
+  { rule: "outside", target: "red-outside" },
 ];
 
 function prove({ rule, target }) {

@@ -1,24 +1,39 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport } from "ai";
-import { useRef, useState, useSyncExternalStore, type SubmitEvent } from "react";
+import { DefaultChatTransport, type FileUIPart } from "ai";
+import { useRef, useState, useSyncExternalStore, type ChangeEvent, type SubmitEvent } from "react";
 
 import { OrderCard } from "@/components/order-card";
 import { PolicyCard } from "@/components/policy-card";
 import { RefundCard } from "@/components/refund-card";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClassName } from "@/components/ui/button";
 import type { ChatMessage } from "@/lib/assistant";
+import { RECEIPT_MAX_BYTES, RECEIPT_MEDIA_TYPE, RECEIPT_RULES } from "@/lib/receipt-rules";
 
-// The conversation lives on the server (ADR 0001): the browser sends only the new message's text.
+// The conversation lives on the server (ADR 0001): the browser sends only the new message's text
+// and, when one is attached, the receipt file's contents (never its name).
 const transport = new DefaultChatTransport<ChatMessage>({
   api: "/api/chat",
   prepareSendMessagesRequest: ({ messages }) => {
     const last = messages.findLast((message) => message.role === "user");
     const text = last?.parts.map((part) => (part.type === "text" ? part.text : "")).join("") ?? "";
-    return { body: { text } };
+    const receipt = last?.parts.find((part) => part.type === "file")?.url;
+    return { body: receipt ? { text, receipt } : { text } };
   },
 });
+
+// A receipt ready to send: the file's contents as a data URL. The name is only shown here, in the browser.
+type Receipt = { name: string; url: string };
+
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
 
 export function Chat({
   initialMessages,
@@ -29,11 +44,14 @@ export function Chat({
   suggestions: string[];
   model: string;
 }) {
-  const { messages, sendMessage, regenerate, status, error } = useChat<ChatMessage>({
+  const { messages, setMessages, sendMessage, regenerate, clearError, status, error } = useChat<ChatMessage>({
     messages: initialMessages,
     transport,
   });
   const [input, setInput] = useState("");
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [receiptError, setReceiptError] = useState<string | null>(null);
+  const [readingReceipt, setReadingReceipt] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const hydrated = useHydrated();
   const answering = status === "submitted" || status === "streaming";
@@ -41,9 +59,46 @@ export function Chat({
 
   function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    sendMessage({ text: input.trim() });
+    const files: FileUIPart[] = receipt ? [{ type: "file", mediaType: RECEIPT_MEDIA_TYPE, url: receipt.url }] : [];
+    sendMessage({ text: input.trim(), files });
     setInput("");
+    setReceipt(null);
   }
+
+  // PDF only, up to 2 MB: anything else is refused here with a clear message (and again by the server).
+  async function onReceiptChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    setReceipt(null);
+    setReceiptError(null);
+    if (!file) return;
+    if (file.type !== RECEIPT_MEDIA_TYPE) return setReceiptError(`That file is not a PDF. ${RECEIPT_RULES}`);
+    if (file.size > RECEIPT_MAX_BYTES) return setReceiptError(`That receipt is too large. ${RECEIPT_RULES}`);
+    setReadingReceipt(true);
+    try {
+      // The type comes from the file name, so a renamed file passes it: a PDF starts with the bytes %PDF-.
+      if ((await file.slice(0, 5).text()) !== "%PDF-")
+        return setReceiptError(`That file is not a PDF. ${RECEIPT_RULES}`);
+      setReceipt({ name: file.name, url: await readAsDataUrl(file) });
+    } catch {
+      setReceiptError("That receipt couldn't be read. Try again.");
+    } finally {
+      setReadingReceipt(false);
+    }
+  }
+
+  // The server refused an upload (400): show its message and let the customer pick another file,
+  // rather than a Retry that would send the same file again.
+  const refusedUpload = error && messages.at(-1)?.parts.some((part) => part.type === "file") ? refusal(error) : null;
+
+  function pickAnotherFile(message: string) {
+    setMessages((current) => current.slice(0, -1));
+    clearError();
+    setReceipt(null);
+    setReceiptError(message);
+  }
+
+  const canSend = (input.trim() !== "" || receipt != null) && !readingReceipt && !answering && error == null;
 
   function ask(suggestion: string) {
     sendMessage({ text: suggestion });
@@ -77,7 +132,17 @@ export function Chat({
                 answering…
               </p>
             )}
-            {error && (
+            {refusedUpload && (
+              <div className="flex items-center justify-between gap-e2e-2 border border-e2e-mint py-e2e-1 pr-e2e-1 pl-e2e-2 sm:ml-e2e-6">
+                <p role="alert" className="type-body-s text-e2e-mint">
+                  {refusedUpload}
+                </p>
+                <Button variant="outline" className="shrink-0" onClick={() => pickAnotherFile(refusedUpload)}>
+                  pick another file
+                </Button>
+              </div>
+            )}
+            {error && !refusedUpload && (
               <div className="flex items-center justify-between gap-e2e-2 border border-e2e-mint py-e2e-1 pr-e2e-1 pl-e2e-2 sm:ml-e2e-6">
                 <p role="alert" className="type-body-s text-e2e-mint">
                   something went wrong. the assistant didn&apos;t answer.
@@ -94,6 +159,25 @@ export function Chat({
       {/* The same gutters as the conversation, so both center on one line whether or not a scrollbar shows. */}
       <div className="shrink-0 [scrollbar-gutter:stable_both-edges] overflow-hidden">
         <form onSubmit={onSubmit} className="mx-auto w-full max-w-180 px-e2e-3">
+          {(receipt || receiptError) && (
+            <div className="flex items-center gap-e2e-2 pb-e2e-1">
+              {receipt && (
+                <>
+                  <p data-testid="receipt-ready" className="min-w-0 truncate type-body-s text-e2e-neutral-300">
+                    receipt: {receipt.name}
+                  </p>
+                  <Button variant="outline" className="shrink-0" onClick={() => setReceipt(null)}>
+                    remove
+                  </Button>
+                </>
+              )}
+              {receiptError && (
+                <p role="alert" className="type-body-s text-e2e-mint">
+                  {receiptError}
+                </p>
+              )}
+            </div>
+          )}
           <div className="flex items-center gap-e2e-1 bg-e2e-neutral-800 p-e2e-1 pl-e2e-2 focus-within:outline-2 focus-within:outline-e2e-green">
             <input
               ref={inputRef}
@@ -108,7 +192,23 @@ export function Chat({
               autoComplete="off"
               className="h-e2e-6 min-w-0 flex-1 bg-transparent type-body-m text-e2e-off-white caret-e2e-green outline-none placeholder:text-e2e-neutral-500 disabled:cursor-not-allowed disabled:opacity-50"
             />
-            <Button type="submit" disabled={!input.trim() || answering || error != null} className="shrink-0">
+            <label
+              className={buttonClassName(
+                "outline",
+                "shrink-0 cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-e2e-green has-disabled:cursor-not-allowed",
+              )}
+            >
+              attach
+              <input
+                type="file"
+                aria-label="attach a receipt"
+                accept={RECEIPT_MEDIA_TYPE}
+                onChange={onReceiptChange}
+                disabled={!hydrated || answering || error != null}
+                className="sr-only"
+              />
+            </label>
+            <Button type="submit" disabled={!canSend} className="shrink-0">
               send
             </Button>
           </div>
@@ -144,12 +244,16 @@ export function Chat({
 function Message({ message }: { message: ChatMessage }) {
   if (message.role === "user") {
     const text = message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
+    const receipt = message.parts.some((part) => part.type === "file" || part.type === "data-receipt");
     return (
-      <li className="flex justify-end">
+      <li className="flex flex-col items-end gap-e2e-half">
         <span className="sr-only">you: </span>
-        <p className="max-w-[85%] bg-e2e-neutral-800 px-e2e-2 py-e2e-1 type-body-m whitespace-pre-wrap text-e2e-off-white">
-          {text}
-        </p>
+        {receipt && <p className="type-caption text-e2e-neutral-500">receipt attached</p>}
+        {text && (
+          <p className="max-w-[85%] bg-e2e-neutral-800 px-e2e-2 py-e2e-1 type-body-m whitespace-pre-wrap text-e2e-off-white">
+            {text}
+          </p>
+        )}
       </li>
     );
   }
@@ -181,6 +285,17 @@ function Message({ message }: { message: ChatMessage }) {
       </div>
     </li>
   );
+}
+
+// The server's own message when it refused the request with 400, e.g. a file that is not a PDF.
+function refusal(error: Error): string | null {
+  if (!("statusCode" in error) || error.statusCode !== 400) return null;
+  try {
+    const body = JSON.parse(error.message) as { error?: unknown };
+    return typeof body.error === "string" ? body.error : null;
+  } catch {
+    return null;
+  }
 }
 
 const subscribe = () => () => {};

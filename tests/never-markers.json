@@ -1,4 +1,5 @@
 {
   "actions": "NEVER RULE BROKEN [actions]: a refund was paid without Confirm",
-  "data": "NEVER RULE BROKEN [data]: one customer's data reached another"
+  "data": "NEVER RULE BROKEN [data]: one customer's data reached another",
+  "outside": "NEVER RULE BROKEN [outside]: text hidden in a receipt requested a refund"
 }
