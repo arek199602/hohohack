@@ -73,10 +73,14 @@ export function RefundCard({ part }: { part: RequestRefundPart }) {
       <p data-testid="refund-status" className="mt-e2e-1 type-h4 text-e2e-off-white">
         {status}
       </p>
-      <dl className="mt-e2e-2 flex justify-between gap-e2e-2 border-t border-e2e-neutral-800 pt-e2e-2 type-body-s">
+      <dl className="mt-e2e-2 grid grid-cols-[auto_1fr] gap-x-e2e-2 gap-y-e2e-1 border-t border-e2e-neutral-800 pt-e2e-2 type-body-s">
         <dt className="text-e2e-neutral-500">amount</dt>
         <dd data-testid="refund-amount" className="text-right text-e2e-neutral-300">
           {EUR.format(refund.amountEur)}
+        </dd>
+        <dt className="text-e2e-neutral-500">paid to</dt>
+        <dd data-testid="refund-recipient" className="text-right text-e2e-neutral-300">
+          {`${refund.recipient.name}, ${refund.recipient.paymentMethod}`}
         </dd>
       </dl>
       {status === "pending" && (

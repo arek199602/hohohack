@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { SupportChat } from "@/components/support-chat";
 import { agentLabel } from "@/lib/agent";
 import { loadConversation } from "@/lib/conversations";
+import { withCurrentRefunds } from "@/lib/refunds";
 import { readSession } from "@/lib/session";
 import { CUSTOMERS, ordersOf } from "@/lib/shop";
 
@@ -24,7 +25,7 @@ async function SignedInChat() {
       customers={PICKER}
       signedIn={session && { customer: session.customer, conversationId: session.conversationId }}
       ownOrders={session ? ordersOf(session.customer) : []}
-      initialMessages={session ? loadConversation(session) : []}
+      initialMessages={session ? withCurrentRefunds(session.customer, loadConversation(session)) : []}
       model={agentLabel()}
     />
   );
