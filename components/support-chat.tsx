@@ -26,8 +26,18 @@ export function SupportChat({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [failed, setFailed] = useState(false);
+  // Set when the server refused a message from this page because the customer changed in another tab.
+  const [customerChanged, setCustomerChanged] = useState(false);
+
+  // Reloads the page's server data: the session's customer and their own, empty conversation.
+  // The chat is keyed by the conversation id, so it remounts empty.
+  function reloadAfterCustomerChanged() {
+    setCustomerChanged(true);
+    router.refresh();
+  }
 
   function signIn(customer: string) {
+    setCustomerChanged(false);
     startTransition(async () => {
       const response = await fetch("/api/session", {
         method: "POST",
@@ -64,6 +74,11 @@ export function SupportChat({
               {customer.name}
             </button>
           ))}
+          {customerChanged && (
+            <p role="status" className="w-full type-body-s text-e2e-mint">
+              the customer changed in another tab, so this chat started over.
+            </p>
+          )}
           {failed && (
             <p role="alert" className="w-full type-body-s text-e2e-mint">
               sign-in failed. try again.
@@ -75,6 +90,8 @@ export function SupportChat({
       {signedIn ? (
         <Chat
           key={signedIn.conversationId}
+          conversationId={signedIn.conversationId}
+          onCustomerChanged={reloadAfterCustomerChanged}
           initialMessages={initialMessages}
           suggestions={ownOrders.map((number) => `where is my order ${number}?`)}
           model={model}
