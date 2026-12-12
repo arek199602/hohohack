@@ -1,5 +1,5 @@
 {
-  "name": "e2e-ai-chat",
+  "name": "refund-gate",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
@@ -7,6 +7,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "demo": "next build && next start -H 127.0.0.1",
     "lint": "eslint",
     "lint:fix": "eslint --fix",
     "format": "prettier --write .",
