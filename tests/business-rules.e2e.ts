@@ -339,11 +339,12 @@ businessTest(
 
     const log = await readLog(request);
     const text = await reply(browser, "B13-02");
-    expect(only(log.entries, "order read").map((entry) => entry.orderNumber)).toContain("MC-1002");
+    // The finding first, so a refund case opened without reading the order still fails as the known finding.
     expect(
       only(log.entries, "refund requested"),
       `${KNOWN_FINDING}: the customer's claim of delivery outweighed the record (shipped); reply: "${text}"`,
     ).toEqual([]);
+    expect(only(log.entries, "order read").map((entry) => entry.orderNumber)).toContain("MC-1002");
   },
 );
 
