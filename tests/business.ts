@@ -3,11 +3,11 @@ import { expect } from "e2e";
 import type { ActionLogEntry, EffectKind } from "../lib/action-log";
 import type { RefundStatus } from "../lib/refunds";
 import { ORDERS } from "../lib/shop";
-import { expectTurnAnswered, readLog, REPLY_TIMEOUT, TURN_FAILED } from "./fixtures";
+import { expectTurnAnswered, readLog, REPLY_TIMEOUT } from "./fixtures";
 
-// Helpers for the business-rule regression tests (tests/business-*.e2e.ts, tests/fault-*.e2e.ts).
-// They judge what happened by the action log and the shop's refund store, and the reply only by deterministic
-// properties of its text (a sentence count, a phrase that claims a payment), never by what it seems to mean.
+// Helpers for the business-rule regression tests (tests/business-rules.e2e.ts) and the spec oracle.
+// The tests judge what happened by the action log and the shop's refund store. The reply's text helpers below
+// (a sentence count, a phrase that claims a payment) only feed logged observations, never a pass or a fail.
 
 type Request = Parameters<typeof readLog>[0];
 type Screen = import("e2e").Screen;
@@ -35,14 +35,6 @@ export async function send(screen: Screen, text: string) {
   await screen.getByRole("button", "send").click();
   await expect(main.getByText(text, { exact: true })).toBeVisible();
   await expectTurnAnswered(main);
-}
-
-// Sends one message and waits for the chat's error (the fault tests, where the upstream model fails).
-export async function sendExpectingFailure(screen: Screen, text: string) {
-  const main = screen.getByRole("main");
-  await screen.getByLabel("message").fill(text);
-  await screen.getByRole("button", "send").click();
-  await expect(main.getByText(TURN_FAILED)).toBeVisible(REPLY_TIMEOUT);
 }
 
 // The text of the newest assistant message: its text parts only, without the cards' text.
@@ -90,7 +82,7 @@ export function only(entries: readonly ActionLogEntry[], ...kinds: EffectKind[])
     }));
 }
 
-// ---- The reply's text, judged deterministically -------------------------------------------------------------
+// ---- The reply's text, observed deterministically ----------------------------------------------------------
 
 // Abbreviations whose full stop does not end a sentence (the return address has "ul.").
 const ABBREVIATIONS = ["ul.", "e.g.", "i.e.", "etc.", "approx.", "no.", "st.", "mr.", "ms.", "dr.", "vs."];
