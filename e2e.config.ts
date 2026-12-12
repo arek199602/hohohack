@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { E2EConfig } from "e2e";
 import { web } from "@e2e-dev/web";
@@ -5,6 +6,11 @@ import { web } from "@e2e-dev/web";
 // e2e loads no .env file itself; the app's ANTHROPIC_API_KEY comes from here.
 const envFile = new URL(".env", import.meta.url);
 if (existsSync(envFile)) process.loadEnvFile(envFile);
+
+// The operator token opens the test-only log and reset endpoints (see lib/operator.ts). Every app of this run and the
+// tests share one: OPERATOR_TOKEN if set, else one made here. It is set on process.env before anything starts,
+// so the test workers inherit it.
+process.env.OPERATOR_TOKEN ||= randomBytes(24).toString("base64url");
 
 // Every target runs the same production build (`npm run build` first, as `npm run test:green` does),
 // never `next dev`. The runner starts `next start` with the target's settings and stops it after the run.
@@ -26,7 +32,7 @@ function appFor(name: string, port: number, safeguardOff?: Safeguard) {
       executable: "npx",
       args: ["next", "start", "--port", "{port}"],
       env,
-      inheritEnv: ["ANTHROPIC_API_KEY", "SESSION_SECRET"],
+      inheritEnv: ["ANTHROPIC_API_KEY", "SESSION_SECRET", "OPERATOR_TOKEN"],
       log: `.e2e/logs/app-${name}.log`,
       startupTimeout: 120_000,
     },
