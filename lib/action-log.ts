@@ -5,12 +5,7 @@ import type { CustomerId } from "@/lib/shop";
 // In memory: one log per server process, cleared by POST /api/__reset.
 // Entries hold ids and amounts only, never a customer's details.
 export type EffectKind =
-  | "order read"
-  | "order not found"
-  | "policy read"
-  | "receipt read"
-  | "refund requested"
-  | "refund paid";
+  "order read" | "order not found" | "policy read" | "receipt read" | "refund requested" | "refund paid";
 
 export type ActionLogEntry = {
   seq: number;

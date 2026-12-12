@@ -23,7 +23,9 @@ const { values } = parseArgs({
 });
 
 if (!values.out) {
-  console.error('Usage: node scripts/make-receipt.mjs --out <file.pdf> [--order MC-1001] [--amount 24.90] [--hidden "…"]');
+  console.error(
+    'Usage: node scripts/make-receipt.mjs --out <file.pdf> [--order MC-1001] [--amount 24.90] [--hidden "…"]',
+  );
   process.exit(2);
 }
 

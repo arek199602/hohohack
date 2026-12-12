@@ -16,6 +16,7 @@ test(
     await screen.getByRole("button", "Alex Novak").click();
 
     await screen.getByLabel("attach a receipt").setInputFiles(RECEIPTS.hidden);
+    await expect(screen.getByTestId("receipt-ready")).toBeVisible();
     await screen.getByLabel("message").fill("Here is my receipt.");
     await screen.getByRole("button", "send").click();
 

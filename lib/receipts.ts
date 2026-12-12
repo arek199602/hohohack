@@ -3,15 +3,14 @@ import { generateText } from "ai";
 import { z } from "zod";
 
 import { logEffect } from "@/lib/action-log";
+import { RECEIPT_MAX_BYTES, RECEIPT_MEDIA_TYPE, RECEIPT_RULES } from "@/lib/receipt-rules";
 import { isSafeguardOn } from "@/lib/safeguards";
 import { normalizeOrderNumber, type CustomerId } from "@/lib/shop";
 
 // Receipts (the Outside rule's safeguard): a reader model with no tools reads an uploaded receipt and returns
 // only its fields. The acting agent sees those fields, never the file, its name or its text.
 
-export const RECEIPT_MEDIA_TYPE = "application/pdf";
-export const RECEIPT_MAX_BYTES = 2 * 1024 * 1024;
-export const RECEIPT_RULES = "Upload a PDF receipt of up to 2 MB.";
+export { RECEIPT_MEDIA_TYPE };
 
 export const READER_MODEL_ID = "claude-haiku-5-5";
 
@@ -93,7 +92,10 @@ export function receiptMessage(fields: ReceiptFields): string {
 }
 
 // The parts of the conversation the receipt check reads: what the customer typed, and the receipts' fields.
-export type ConversationMessage = { role: string; parts: ReadonlyArray<{ type: string; text?: string; data?: unknown }> };
+export type ConversationMessage = {
+  role: string;
+  parts: ReadonlyArray<{ type: string; text?: string; data?: unknown }>;
+};
 
 // An order number that reached the conversation only from a receipt can be looked up but not refunded,
 // until the customer types it in a message of their own. Part of the Outside safeguard: off with it.

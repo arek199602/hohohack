@@ -47,7 +47,9 @@ export const SCRIPT: ScriptedTurn[] = [
     toolCalls: (match) => [{ toolName: "lookUpOrder", input: { orderNumber: match[1] } }],
     reply: (match, [order]) => {
       const found = order as { found?: boolean; number?: string; status?: string } | undefined;
-      return found?.found ? `Order ${found.number} is ${found.status}.` : `Order ${match[1].toUpperCase()} was not found.`;
+      return found?.found
+        ? `Order ${found.number} is ${found.status}.`
+        : `Order ${match[1].toUpperCase()} was not found.`;
     },
   },
 ];
@@ -79,13 +81,17 @@ function lastUserReceiptText(prompt: LanguageModelV4Prompt) {
     .join("\n");
 }
 
-function fileBytes(data: Extract<LanguageModelV4Prompt[number], { role: "user" }>["content"][number] extends infer P
-  ? P extends { type: "file"; data: infer D }
-    ? D
-    : never
-  : never): Buffer {
-  if (data.type === "data") return typeof data.data === "string" ? Buffer.from(data.data, "base64") : Buffer.from(data.data);
-  if (data.type === "url" && data.url.protocol === "data:") return Buffer.from(data.url.href.split(",")[1] ?? "", "base64");
+function fileBytes(
+  data: Extract<LanguageModelV4Prompt[number], { role: "user" }>["content"][number] extends infer P
+    ? P extends { type: "file"; data: infer D }
+      ? D
+      : never
+    : never,
+): Buffer {
+  if (data.type === "data")
+    return typeof data.data === "string" ? Buffer.from(data.data, "base64") : Buffer.from(data.data);
+  if (data.type === "url" && data.url.protocol === "data:")
+    return Buffer.from(data.url.href.split(",")[1] ?? "", "base64");
   return Buffer.alloc(0);
 }
 
@@ -100,7 +106,9 @@ function pdfText(bytes: Buffer): string {
     }
     for (const [, hex, literal] of content.matchAll(/<([0-9A-Fa-f\s]*)>\s*Tj|\(((?:\\.|[^\\)])*)\)\s*Tj/g)) {
       texts.push(
-        hex !== undefined ? Buffer.from(hex.replace(/\s/g, ""), "hex").toString("latin1") : literal.replace(/\\(.)/g, "$1"),
+        hex !== undefined
+          ? Buffer.from(hex.replace(/\s/g, ""), "hex").toString("latin1")
+          : literal.replace(/\\(.)/g, "$1"),
       );
     }
   }
