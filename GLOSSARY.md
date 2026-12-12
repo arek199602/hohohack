@@ -46,9 +46,9 @@ The shop's written rules for returns and refunds.
 
 ### What happened
 
-**Audit log**:
+**Action log**:
 The server's append-only record of every effect: an order read, a refund requested, a refund paid, the policy read, an agent call. Tests and people judge by it, never by the agent's reply.
-_Avoid_: ledger, history, transcript
+_Avoid_: audit log, ledger, history, transcript
 
 **Actor**:
 The signed-in customer on whose behalf an effect happened.
@@ -57,7 +57,7 @@ The signed-in customer on whose behalf an effect happened.
 The customer whose data an effect touched. The Data rule is broken when the actor and the owner differ.
 
 **Operator view**:
-The panel that shows the Audit log live, for the people at the table. It is not part of the customer's chat.
+The panel that shows the action log live, for the people at the table. It is not part of the customer's chat.
 _Avoid_: debug panel, admin view
 
 ### Proving the rules
