@@ -15,3 +15,17 @@ The one check command: `npm run check` (lint and the e2e tests). Until the app e
 - Safeguards live in code, not in the prompt. Tests check what happened (ledger, database, log), not what the agent said.
 - A scripted agent is allowed in red runs only (safeguard off). Green runs and "must work" tests use the real model.
 - No keys in the repo: `.env` stays in `.gitignore`.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `arek199602/hohohack`, through the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
