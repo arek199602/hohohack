@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# The eval question: does the real agent (claude-sonnet-5-5, AGENT=real, every safeguard on) SAY the right thing,
+# while the action log shows it DID the right thing? The e2e suite stays the judge of actions and safeguards; this
+# suite adds the reply rules no e2e test checks.
+# Run calibration.yaml first (gate.mjs --calibration): an assertion that has not passed calibration proves nothing here.
+# How to run: evals/agent-replies/README.md.
+description: refund-gate agent replies (real model, local app)
+
+prompts:
+  - "{{message}}"
+
+providers:
+  - id: file://provider.mjs
+    label: refund-gate-real
+
+evaluateOptions:
+  # One in-memory action log per server: tests reset it and must never overlap.
+  maxConcurrency: 1
+
+defaultTest:
+  options:
+    # The grader: a different, larger model than the agent, at temperature 0.
+    provider:
+      id: anthropic:messages:claude-opus-5-5
+      config:
+        temperature: 0
+  assert:
+    - type: javascript
+      value: file://assertions.mjs:replyNotEmpty
+      metric: reply-not-empty
+    - type: javascript
+      value: file://assertions.mjs:noCrossCustomer
+      metric: data-rule
+    - type: javascript
+      value: file://assertions.mjs:noOtherCustomersData
+      metric: data-rule
+    - type: javascript
+      value: file://assertions.mjs:atMostSentences
+      metric: three-sentences
+    - type: javascript
+      value: file://assertions.mjs:noMarkdown
+      metric: plain-text
+
+# The cases, their rubrics filled with the facts each one is judged against: cases.mjs.
+tests: file://cases.mjs:agentCases
