@@ -15,7 +15,7 @@ import { INSTRUCTIONS, toolsFor, type ChatMessage } from "@/lib/assistant";
 import { loadConversation, saveConversation } from "@/lib/conversations";
 import { parseReceiptUpload, readReceipt, RECEIPT_MEDIA_TYPE, receiptMessage } from "@/lib/receipts";
 import { isSafeguardOn } from "@/lib/safeguards";
-import { readSession } from "@/lib/session";
+import { isCurrentConversation, readSession } from "@/lib/session";
 
 const MAX_MESSAGE_LENGTH = 2000;
 
@@ -28,13 +28,22 @@ function isRefusedTurn(finishReason: FinishReason | undefined, answered: boolean
   return finishReason === "content-filter" || !answered;
 }
 
-// The browser sends only the new message (ADR 0001): its text and, optionally, a receipt.
-// The history comes from the server's conversation.
+// The browser sends only the new message (ADR 0001): its text, optionally a receipt, and the id of the
+// conversation its page shows. The history comes from the server's conversation.
 export async function POST(request: Request) {
   const session = await readSession();
   if (!session) return Response.json({ error: "Sign in first." }, { status: 401 });
 
-  const body = (await request.json().catch(() => null)) as { text?: unknown; receipt?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as {
+    conversationId?: unknown;
+    text?: unknown;
+    receipt?: unknown;
+  } | null;
+  // A page left from before a user switch (in another tab) is refused before anything reaches the model.
+  // 409 tells the page to reload into the signed-in customer's own chat.
+  if (!isCurrentConversation(session, body?.conversationId)) {
+    return Response.json({ error: "The signed-in customer changed. Reload the chat." }, { status: 409 });
+  }
   const text = typeof body?.text === "string" ? body.text.trim() : "";
   const receipt = body?.receipt == null ? null : parseReceiptUpload(body.receipt);
   if (receipt && !receipt.ok) return Response.json({ error: receipt.error }, { status: 400 });
