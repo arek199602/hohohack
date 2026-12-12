@@ -1,7 +1,16 @@
 import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
 
-import { asStaffFrom, effectsOf, FOLLOWS_WITHIN, operatorPage, readLog, REPLY_TIMEOUT, reset } from "./fixtures";
+import {
+  asStaffFrom,
+  effectsOf,
+  expectRecipientLabelTrueBeforePayment,
+  FOLLOWS_WITHIN,
+  operatorPage,
+  readLog,
+  REPLY_TIMEOUT,
+  reset,
+} from "./fixtures";
 
 // Shop staff Reject closes the case: nothing is paid, the customer's card shows "rejected" with no reload, and a
 // later Approve of the same refund is refused. The card's state read writes nothing to the log, and it tells
@@ -34,6 +43,7 @@ test(
     // Back in the chat, with no reload, the card shows the refund's state from the server.
     await chatTab.activate();
     await expect(card.getByTestId("refund-status")).toHaveText("rejected", FOLLOWS_WITHIN);
+    await expectRecipientLabelTrueBeforePayment(card);
     await expect(card.getByRole("button", "Confirm")).toHaveCount(0);
     // And still after a reload, while Alex is still signed in.
     await browser.reload();
