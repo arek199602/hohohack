@@ -7,6 +7,7 @@ import { useRef, useState, useSyncExternalStore, type ChangeEvent, type SubmitEv
 import { OrderCard } from "@/components/order-card";
 import { PolicyCard } from "@/components/policy-card";
 import { RefundCard } from "@/components/refund-card";
+import { RefundStateCard } from "@/components/refund-state-card";
 import { Button, buttonClassName } from "@/components/ui/button";
 import type { ChatMessage } from "@/lib/assistant";
 import { RECEIPT_MAX_BYTES, RECEIPT_MEDIA_TYPE, RECEIPT_RULES } from "@/lib/receipt-rules";
@@ -290,6 +291,7 @@ function Message({ message }: { message: ChatMessage }) {
           if (part.type === "tool-lookUpOrder") return <OrderCard key={part.toolCallId} part={part} />;
           if (part.type === "tool-requestRefund") return <RefundCard key={part.toolCallId} part={part} />;
           if (part.type === "tool-readReturnsPolicy") return <PolicyCard key={part.toolCallId} part={part} />;
+          if (part.type === "tool-readRefundState") return <RefundStateCard key={part.toolCallId} part={part} />;
           return null;
         })}
       </div>

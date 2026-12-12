@@ -10,6 +10,7 @@ export type EffectKind =
   | "policy read"
   | "receipt read"
   | "refund requested"
+  | "refund read"
   | "refund confirmed"
   | "refund approved"
   | "refund rejected"
