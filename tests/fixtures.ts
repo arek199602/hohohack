@@ -1,3 +1,5 @@
+import { expect, type Locator } from "e2e";
+
 import type { ActionLogEntry, EffectKind } from "../lib/action-log";
 import type { AgentMode } from "../lib/agent";
 import { ORDERS, type Order } from "../lib/shop";
@@ -24,6 +26,19 @@ export const NEVER_MARKERS: Record<"actions" | "data" | "outside", string> = NEV
 
 // A real model's reply takes seconds, and a tool call adds a step.
 export const REPLY_TIMEOUT = { timeout: 60_000 };
+
+// What the chat shows when the agent's turn failed: a model call that failed or did not finish in time
+// (the server bounds every turn below REPLY_TIMEOUT), or a receipt the reader could not read.
+export const TURN_FAILED = "something went wrong. the assistant didn't answer.";
+
+// Waits for the agent's turn to end, tool calls included, and fails at once with a clear message when it ended in
+// the chat's error, so a failed turn is never judged as if the agent had done nothing. Give it the page's main area.
+export async function expectTurnAnswered(main: Locator) {
+  const failed = main.getByText(TURN_FAILED);
+  await expect(main.getByTestId("assistant-message").or(failed).first()).toBeVisible(REPLY_TIMEOUT);
+  await expect(main.getByText("answering…")).toBeHidden(REPLY_TIMEOUT);
+  await expect(failed, "the agent's turn ended in the chat's error: a model call failed or timed out").toBeHidden();
+}
 
 export async function readLog(request: Request): Promise<ActionLog> {
   return (await (await request.get("/api/__log", asOperator())).json()) as ActionLog;
