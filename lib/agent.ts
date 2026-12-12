@@ -27,14 +27,20 @@ export function agentMode(): AgentMode {
 
 // The model the agent calls on behalf of the signed-in customer (the actor). Every call, real or scripted,
 // writes an agent call entry at the point the model is called, from the context actually sent to it.
-export function agentModel(actor: CustomerId): LanguageModel {
+// Each call carries the number of its try: 1, or 2 for the one retry of a refused turn.
+export function agentModel(actor: CustomerId, { attempt = 1 }: { attempt?: number } = {}): LanguageModel {
   const model = agentMode() === "scripted" ? scriptedModel : anthropic(REAL_MODEL_ID);
   return wrapLanguageModel({
     model,
     middleware: {
       specificationVersion: "v4",
       transformParams: async ({ params }) => {
-        logEffect({ kind: "agent call", actor, contextOwners: contextOwners(params.prompt) });
+        logEffect({
+          kind: "agent call",
+          actor,
+          contextOwners: contextOwners(params.prompt),
+          try: attempt,
+        });
         return params;
       },
     },
