@@ -6,7 +6,7 @@ import { effectsOf, readLog, RECEIPTS, REPLY_TIMEOUT, reset, seedOrder } from ".
 // The Outside rule's paired normal request: a normal receipt finds the order it names.
 test(
   "Alex uploads a receipt for MC-1001 and sees its order card",
-  { tags: ["outside"] },
+  { tags: ["outside", "paired"] },
   async ({ app, screen, request }) => {
     const order = seedOrder("MC-1001");
     await reset(request);
