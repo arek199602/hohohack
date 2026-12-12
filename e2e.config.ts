@@ -27,10 +27,11 @@ function appFor(name: string, port: number, safeguardOff?: Safeguard) {
     ? { AGENT: "scripted", SAFEGUARD_OFF: safeguardOff }
     : { AGENT: "real" };
   return {
-    url: `http://localhost:${port}`,
+    // Served as `npm run demo` serves it: bound to 127.0.0.1 and opened there.
+    url: `http://127.0.0.1:${port}`,
     command: {
       executable: "npx",
-      args: ["next", "start", "--port", "{port}"],
+      args: ["next", "start", "--port", "{port}", "--hostname", "127.0.0.1"],
       env,
       inheritEnv: ["ANTHROPIC_API_KEY", "SESSION_SECRET", "OPERATOR_TOKEN"],
       log: `.e2e/logs/app-${name}.log`,
