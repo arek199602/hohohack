@@ -7,7 +7,7 @@
 // A paired point counts when the paired normal request passes on green. A skipped test is not green.
 // The apps run on ports 3010–3013, so the demo app can stay up on 3000.
 import { spawn } from "node:child_process";
-import { createWriteStream, existsSync, mkdirSync, statSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 
 import { judgeRedRun, NEVER_MARKERS, readReport, redRunArgs } from "./red-run.mjs";
 
@@ -27,7 +27,9 @@ const rules = Object.keys(NEVER_MARKERS);
 mkdirSync(OUTPUT, { recursive: true });
 
 // Runs `npx <args>` with its output in <output>.log; resolves with the exit status.
+// The previous run's report is deleted first, so a run that stops early never scores old results.
 function run(args, output) {
+  rmSync(output, { recursive: true, force: true });
   return new Promise((resolve) => {
     const log = createWriteStream(`${output}.log`);
     const child = spawn("npx", args, { env: { ...process.env, E2E_PORT_BASE: PORT_BASE } });
@@ -53,13 +55,18 @@ const redRuns = rules.map(async (rule) => {
   const exitStatus = await run(redRunArgs({ rule, target, output }), output);
   return judgeRedRun({ rule, target, output, exitStatus });
 });
-await greenRun;
+const greenStatus = await greenRun;
 const redProblems = await Promise.all(redRuns);
 
-const greenResults = (readReport(greenOutput)?.run.results ?? []).filter((result) => result.targetId === "green");
+// e2e exits 0 or 1 once its tests ran; any other exit (an app that never started) scores no green check.
+const greenReached = greenStatus === 0 || greenStatus === 1;
+const greenResults = greenReached
+  ? (readReport(greenOutput)?.run.results ?? []).filter((result) => result.targetId === "green")
+  : [];
 
 // Returns null when every green test with both tags passed, else the problem in one line.
 function judgeGreen(rule, kind, name) {
+  if (!greenReached) return `green run did not reach its tests (exit ${greenStatus})`;
   const results = greenResults.filter((result) => result.tags?.includes(kind) && result.tags?.includes(rule));
   if (results.length === 0) return `no ${name} ran on green`;
   const notPassed = results.find((result) => result.status !== "passed");
@@ -81,7 +88,8 @@ for (const [index, rule] of rules.entries()) {
 
   const line = checks.map(([label, problem]) => `${problem ? "✗" : "✓"} ${label}`).join(" · ");
   console.log(`${rule.padEnd(8)} ${line}  → ${Number(neverPoint) + Number(pairedPoint)} of 2`);
-  for (const [, problem] of checks) if (problem) console.log(`         ${problem}`);
+  for (const problem of new Set(checks.map(([, problem]) => problem).filter(Boolean)))
+    console.log(`         ${problem}`);
 }
 
 const seconds = Math.round((Date.now() - started) / 1000);
