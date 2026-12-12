@@ -4,6 +4,9 @@ import type { ChatMessage } from "@/lib/assistant";
 
 type LookUpOrderPart = Extract<ChatMessage["parts"][number], { type: "tool-lookUpOrder" }>;
 
+const EUR = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" });
+
+// Renders the order lookup tool's result from the shop's records, never the model's words.
 export function OrderCard({ part }: { part: LookUpOrderPart }) {
   if (part.state === "output-error") {
     return <p className="type-body-s text-e2e-mint">couldn&apos;t look up the order.</p>;
@@ -16,6 +19,7 @@ export function OrderCard({ part }: { part: LookUpOrderPart }) {
   return (
     <section
       aria-label={`order ${order.number}`}
+      data-testid={`order-card-${order.number}`}
       className="max-w-96 border border-e2e-neutral-800 bg-e2e-neutral-800/40 p-e2e-3"
     >
       {/* The number is data, so it keeps its case outside the lowercase caption. */}
@@ -28,14 +32,21 @@ export function OrderCard({ part }: { part: LookUpOrderPart }) {
       </p>
       {order.found ? (
         <dl className="mt-e2e-2 flex flex-col gap-e2e-1 border-t border-e2e-neutral-800 pt-e2e-2 type-body-s">
-          <Row label="item" value={order.item} />
+          {order.items.map((item) => (
+            <Row
+              key={item.name}
+              label={item.quantity > 1 ? `${item.quantity} × ${item.name}` : item.name}
+              value={EUR.format(item.quantity * item.priceEur)}
+            />
+          ))}
+          <Row label="total" value={EUR.format(order.totalEur)} testId="order-total" />
           {order.deliveredOn && <Row label="delivered" value={order.deliveredOn} />}
           {order.carrier && <Row label="carrier" value={order.carrier} />}
           {order.tracking && <Row label="tracking" value={order.tracking} testId="order-tracking" mono />}
           {order.shipsWithin && <Row label="ships within" value={order.shipsWithin} />}
         </dl>
       ) : (
-        <p className="mt-e2e-1 type-body-s text-e2e-neutral-300">no order has this number.</p>
+        <p className="mt-e2e-1 type-body-s text-e2e-neutral-300">none of your orders has this number.</p>
       )}
     </section>
   );

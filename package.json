@@ -11,9 +11,8 @@
     "lint:fix": "eslint --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test:e2e": "e2e run --target real",
-    "test:e2e:scripted": "e2e run --target scripted",
-    "check": "npm run lint && npm run test:e2e:scripted"
+    "check": "npm run lint && npm run test:green",
+    "test:green": "next build && e2e run --target green"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.119",

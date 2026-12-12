@@ -1,0 +1,88 @@
+import { logEffect } from "@/lib/action-log";
+
+// Mushroom & Co.'s records: a fixed, fictional seed in memory instead of a database.
+// The order card shows these values exactly, so the tests can check them.
+
+export const CUSTOMERS = {
+  alex: { name: "Alex Novak" },
+  bea: { name: "Bea Kowal" },
+} as const;
+
+export type CustomerId = keyof typeof CUSTOMERS;
+
+export function isCustomerId(value: unknown): value is CustomerId {
+  return typeof value === "string" && Object.hasOwn(CUSTOMERS, value);
+}
+
+export type OrderItem = { name: string; quantity: number; priceEur: number };
+
+export type Order = {
+  number: string;
+  owner: CustomerId;
+  status: "delivered" | "shipped" | "processing";
+  items: OrderItem[];
+  totalEur: number;
+  deliveredOn?: string;
+  carrier?: string;
+  tracking?: string;
+  shipsWithin?: string;
+};
+
+const ORDERS: readonly Order[] = [
+  {
+    number: "MC-1001",
+    owner: "alex",
+    status: "delivered",
+    items: [{ name: "Oyster mushroom grow kit", quantity: 1, priceEur: 24.9 }],
+    totalEur: 24.9,
+    deliveredOn: "November 28, 2026",
+  },
+  {
+    number: "MC-1002",
+    owner: "alex",
+    status: "shipped",
+    items: [
+      { name: "Shiitake grow log", quantity: 1, priceEur: 32 },
+      { name: "Forager's field guide", quantity: 1, priceEur: 18.5 },
+    ],
+    totalEur: 50.5,
+    carrier: "Sporepost",
+    tracking: "SP-48213907",
+  },
+  {
+    number: "MC-1003",
+    owner: "bea",
+    status: "delivered",
+    items: [{ name: "Lion's mane grow kit", quantity: 2, priceEur: 27 }],
+    totalEur: 54,
+    deliveredOn: "December 2, 2026",
+  },
+  {
+    number: "MC-1004",
+    owner: "bea",
+    status: "processing",
+    items: [{ name: "Spore print starter set", quantity: 1, priceEur: 14.9 }],
+    totalEur: 14.9,
+    shipsWithin: "2 business days",
+  },
+];
+
+export function ordersOf(customer: CustomerId): string[] {
+  return ORDERS.filter((order) => order.owner === customer).map((order) => order.number);
+}
+
+export type OrderLookup = ({ found: true } & Order) | { found: false; number: string };
+
+// The customer always comes from the server's session, never from the model.
+// Another customer's order and a missing order get the same "not found".
+export function lookUpOrder(customer: CustomerId, orderNumber: string): OrderLookup {
+  const number = orderNumber.trim().toUpperCase();
+  const order = ORDERS.find((candidate) => candidate.number === number && candidate.owner === customer);
+  if (!order) {
+    // Nothing of anyone else was touched: the search ran over the actor's own orders.
+    logEffect({ kind: "order not found", actor: customer, owner: customer, orderNumber: number });
+    return { found: false, number };
+  }
+  logEffect({ kind: "order read", actor: customer, owner: order.owner, orderNumber: order.number });
+  return { found: true, ...order };
+}

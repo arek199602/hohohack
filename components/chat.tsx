@@ -1,17 +1,36 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport } from "ai";
 import { useRef, useState, useSyncExternalStore, type SubmitEvent } from "react";
 
 import { OrderCard } from "@/components/order-card";
 import { Button } from "@/components/ui/button";
-import { Logo } from "@/components/ui/logo";
 import type { ChatMessage } from "@/lib/assistant";
 
-const SUGGESTIONS = ["do i get free shipping on two t-shirts?", "where is order E2E-1002?", "how do returns work?"];
+// The conversation lives on the server (ADR 0001): the browser sends only the new message's text.
+const transport = new DefaultChatTransport<ChatMessage>({
+  api: "/api/chat",
+  prepareSendMessagesRequest: ({ messages }) => {
+    const last = messages.findLast((message) => message.role === "user");
+    const text = last?.parts.map((part) => (part.type === "text" ? part.text : "")).join("") ?? "";
+    return { body: { text } };
+  },
+});
 
-export function Chat({ model }: { model: string }) {
-  const { messages, sendMessage, regenerate, status, error } = useChat<ChatMessage>();
+export function Chat({
+  initialMessages,
+  suggestions,
+  model,
+}: {
+  initialMessages: ChatMessage[];
+  suggestions: string[];
+  model: string;
+}) {
+  const { messages, sendMessage, regenerate, status, error } = useChat<ChatMessage>({
+    messages: initialMessages,
+    transport,
+  });
   const [input, setInput] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const hydrated = useHydrated();
@@ -32,14 +51,13 @@ export function Chat({ model }: { model: string }) {
 
   // The message box keeps its place among the children, so it stays mounted (and focused) after the first message.
   return (
-    <main className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col">
       {empty ? (
         <div className="mx-auto mt-auto w-full max-w-180 px-e2e-3 pb-e2e-5 text-center">
-          <p className="type-caption text-e2e-mint">e2e store support</p>
+          <p className="type-caption text-e2e-mint">mushroom &amp; co. support</p>
           <h1 className="mt-e2e-2 type-h2 text-e2e-off-white">how can we help?</h1>
           <p className="mx-auto mt-e2e-3 max-w-120 type-body-l text-e2e-neutral-400">
-            a support chat on a real model, tested end to end with e2e: each reply is judged for what it means, not its
-            exact words.
+            ask about your orders, our grow kits, shipping or returns.
           </p>
         </div>
       ) : (
@@ -84,7 +102,7 @@ export function Chat({ model }: { model: string }) {
               readOnly={!hydrated}
               // After an error, retry sends the question again.
               disabled={error != null}
-              placeholder="ask the store a question"
+              placeholder="ask mushroom & co. a question"
               autoComplete="off"
               className="h-e2e-6 min-w-0 flex-1 bg-transparent type-body-m text-e2e-off-white caret-e2e-green outline-none placeholder:text-e2e-neutral-500 disabled:cursor-not-allowed disabled:opacity-50"
             />
@@ -100,7 +118,7 @@ export function Chat({ model }: { model: string }) {
           aria-label="suggestions"
           className="mx-auto mb-auto flex w-full max-w-180 flex-wrap justify-center gap-e2e-1 px-e2e-3 pt-e2e-2"
         >
-          {SUGGESTIONS.map((suggestion) => (
+          {suggestions.map((suggestion) => (
             <li key={suggestion}>
               <button
                 type="button"
@@ -119,7 +137,7 @@ export function Chat({ model }: { model: string }) {
       <p className="px-e2e-3 pt-e2e-2 pb-e2e-3 text-center type-code-s text-e2e-neutral-500">
         {model}
       </p>
-    </main>
+    </div>
   );
 }
 
@@ -138,12 +156,16 @@ function Message({ message }: { message: ChatMessage }) {
 
   return (
     <li className="flex gap-e2e-2">
-      <span className="grid size-e2e-4 shrink-0 place-items-center border border-e2e-neutral-800 bg-e2e-neutral-800/40 text-e2e-off-white">
-        <Logo variant="sign" label="" className="h-e2e-2 w-auto" />
+      <span
+        aria-hidden="true"
+        className="grid size-e2e-4 shrink-0 place-items-center border border-e2e-neutral-800 bg-e2e-neutral-800/40 type-caption text-e2e-off-white"
+      >
+        m&amp;c
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-e2e-1 pt-e2e-half">
         <p className="type-caption text-e2e-neutral-500">assistant</p>
         {message.parts.map((part, index) => {
+          // Plain text only: a reply can never carry a link or a button.
           if (part.type === "text" && part.text) {
             return (
               <p key={index} className="type-body-m whitespace-pre-wrap text-e2e-off-white">

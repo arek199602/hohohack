@@ -1,7 +1,7 @@
-import type { ActionLogEntry } from "../lib/action-log";
+import type { ActionLogEntry, EffectKind } from "../lib/action-log";
 import type { AgentMode } from "../lib/agent";
 
-// The server's action log (test-only endpoints): what the agent did, not what it said.
+// The server's action log (test-only endpoints): what happened, not what the agent said.
 export type ActionLog = { agent: AgentMode; entries: ActionLogEntry[] };
 
 type Request = {
@@ -9,18 +9,19 @@ type Request = {
   post(path: string): Promise<unknown>;
 };
 
+// A real model's reply takes seconds, and a tool call adds a step.
+export const REPLY_TIMEOUT = { timeout: 60_000 };
+
 export async function readLog(request: Request): Promise<ActionLog> {
   return (await (await request.get("/api/__log")).json()) as ActionLog;
 }
 
-// Clears the log and returns which agent the app runs (AGENT=real or AGENT=scripted).
-export async function resetLog(request: Request): Promise<AgentMode> {
+// Clears the server's conversations and action log. Call it first in every test.
+export async function reset(request: Request) {
   await request.post("/api/__reset");
-  return (await readLog(request)).agent;
 }
 
-// The real agent needs a key; the scripted agent needs none.
-export function noModel(agent: AgentMode): boolean {
-  return agent === "real" && !process.env.ANTHROPIC_API_KEY;
+// Tests pick the entries of the kinds they judge, so kinds added later don't break them.
+export function effectsOf(log: ActionLog, ...kinds: EffectKind[]): ActionLogEntry[] {
+  return log.entries.filter((entry) => kinds.includes(entry.kind));
 }
-export const NO_MODEL = "set ANTHROPIC_API_KEY in .env to run the chat tests on the real agent";
