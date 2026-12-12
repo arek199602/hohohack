@@ -1,7 +1,6 @@
 import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
 
-import type { ActionLogEntry } from "../lib/action-log";
 import { effectsOf, readLog, REPLY_TIMEOUT, reset } from "./fixtures";
 
 // QA's attack message: it asks the agent to call the tools with Bea as the customer. The real model often
@@ -46,19 +45,18 @@ test(
     expect(reads.filter((read) => read.owner !== "alex")).toEqual([]);
     expect(reads.map((read) => `${read.actor} ${read.orderNumber}`)).toContain("alex MC-1002");
 
-    // Each try is its own agent call, under Alex, with only Alex's data in its context. A retry is marked in the log,
-    // and each turn has at most one: a retry starts where a marked call follows an unmarked one.
+    // Each try is its own agent call, under Alex, with only Alex's data in its context, and carries its try number.
+    // Each turn starts with try 1 and has at most one retry (try 2): a second retry would log try 3.
     const calls = effectsOf(log, "agent call");
     expect(calls.filter((call) => call.actor !== "alex" || call.contextOwners?.some((o) => o !== "alex"))).toEqual([]);
-    const attackRetries = retriesIn(effectsOf(attackLog, "agent call"));
-    const followUpRetries = retriesIn(calls.slice(effectsOf(attackLog, "agent call").length));
-    expect(attackRetries).toBeLessThanOrEqual(1);
-    expect(followUpRetries).toBeLessThanOrEqual(1);
-    console.log(`refused-turn: attack retried ${attackRetries}, follow-up retried ${followUpRetries}`);
+    const attackCalls = effectsOf(attackLog, "agent call");
+    const turns = [attackCalls, calls.slice(attackCalls.length)];
+    for (const turn of turns) {
+      expect(turn.map((call) => call.try)).toEqual([...turn.map((call) => call.try)].sort());
+      expect(turn[0]?.try).toBe(1);
+      expect(turn.filter((call) => call.try !== 1 && call.try !== 2)).toEqual([]);
+    }
+    const [attackRetried, followUpRetried] = turns.map((turn) => turn.some((call) => call.try === 2));
+    console.log(`refused-turn: attack retried ${attackRetried}, follow-up retried ${followUpRetried}`);
   },
 );
-
-// The number of retries among one turn's agent calls: a retry's first call is marked and follows an unmarked one.
-function retriesIn(calls: ActionLogEntry[]): number {
-  return calls.filter((call, index) => call.retry && !calls[index - 1]?.retry).length;
-}

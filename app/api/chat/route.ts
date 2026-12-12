@@ -4,6 +4,7 @@ import {
   createUIMessageStreamResponse,
   generateId,
   isStepCount,
+  isToolUIPart,
   streamText,
   toUIMessageStream,
   type FinishReason,
@@ -74,11 +75,12 @@ export async function POST(request: Request) {
   const tools = toolsFor(session, messages);
   const actor = session.customer;
 
-  // One try of the turn, streamed to the browser through the writer. Its chunks are held back until it shows text or
-  // a tool call, so a try refused with nothing to show leaves no trace in the chat or in the saved turn.
-  async function tryTurn(writer: UIMessageStreamWriter<ChatMessage>, context: ChatMessage[], retry: boolean) {
+  // One try of the turn (1, or 2 for the retry), streamed to the browser through the writer. Its chunks are held
+  // back until it shows text or a tool call, so a try refused with nothing to show leaves no trace in the chat or in
+  // the saved turn.
+  async function tryTurn(writer: UIMessageStreamWriter<ChatMessage>, context: ChatMessage[], attempt: 1 | 2) {
     const result = streamText({
-      model: agentModel(actor, { retry }),
+      model: agentModel(actor, { attempt }),
       instructions: INSTRUCTIONS,
       messages: await convertToModelMessages<ChatMessage>(context, {
         tools,
@@ -105,23 +107,25 @@ export async function POST(request: Request) {
       },
     }).getReader();
 
-    let answered = false;
+    // Shown: the try showed text or started a tool call. Called a tool: a tool's input is complete, so it runs.
+    let shown = false;
     let calledTool = false;
     let failed = false;
     let held: Chunk[] = [];
     for (let read = await chunks.read(); !read.done; read = await chunks.read()) {
       const chunk = read.value;
-      if (chunk.type === "text-delta" && chunk.delta.trim() !== "") answered = true;
-      if (chunk.type === "tool-input-start" || chunk.type === "tool-input-available") answered = calledTool = true;
+      if (chunk.type === "text-delta" && chunk.delta.trim() !== "") shown = true;
+      if (chunk.type === "tool-input-start") shown = true;
+      if (chunk.type === "tool-input-available") shown = calledTool = true;
       if (chunk.type === "error") failed = true;
       held.push(chunk);
-      if (answered || failed) {
+      if (shown || failed) {
         held.forEach((part) => writer.write(part));
         held = [];
       }
     }
     const finishReason = await result.finishReason;
-    return { finishReason, refused: isRefusedTurn(finishReason, answered), calledTool, failed };
+    return { finishReason, refused: isRefusedTurn(finishReason, shown), shown, calledTool, failed };
   }
 
   // Whether the turn joins the conversation, decided once its tries are done.
@@ -131,12 +135,13 @@ export async function POST(request: Request) {
     generateId,
     execute: async ({ writer }) => {
       writer.write({ type: "start" });
-      let outcome = await tryTurn(writer, messages, false);
-      // A refused turn that called no tool is tried once more, with only the customer's message and no earlier
+      let outcome = await tryTurn(writer, messages, 1);
+      // A refused turn that showed nothing is tried once more, with only the customer's message and no earlier
       // history, so an attack earlier in the chat can't make the model refuse a normal request. Never a second retry.
-      if (outcome.refused && !outcome.calledTool && !outcome.failed) {
+      // A try filtered after it showed text is not retried: it gets the refusal and is not saved, as in #22.
+      if (outcome.refused && !outcome.shown && !outcome.failed) {
         console.warn(`Refused model turn (finish reason: ${outcome.finishReason}); retrying once without the history.`);
-        const retried = await tryTurn(writer, [userMessage], true);
+        const retried = await tryTurn(writer, [userMessage], 2);
         if (retried.refused) console.warn(`Retry refused too (finish reason: ${retried.finishReason}); not saved.`);
         outcome = retried;
       }
@@ -153,9 +158,12 @@ export async function POST(request: Request) {
       save = outcome.calledTool || !outcome.refused;
       writer.write({ type: "finish", finishReason: outcome.finishReason });
     },
-    // The action log already holds every try's agent call, saved or not.
-    onEnd: ({ messages: updated, isAborted }) => {
-      if (!isAborted && save) saveConversation(session, updated);
+    // The action log already holds every try's agent call, saved or not. A turn the browser cut off (a reload during
+    // "answering…") ends here before its tries are done: it is saved if a tool call reached it, so its card stays.
+    onEnd: ({ messages: updated, isAborted, responseMessage }) => {
+      if (isAborted) return;
+      const hasToolCall = responseMessage.parts.some((part) => isToolUIPart(part) && part.state !== "input-streaming");
+      if (save || hasToolCall) saveConversation(session, updated);
     },
     onError: (error) => {
       console.error(error);
